@@ -1389,6 +1389,23 @@ ToolRegistry.register({
   },
 })
 
+ToolRegistry.register({
+  name: "send_message",
+  render(props) {
+    return (
+      <BasicTool
+        {...props}
+        icon="comment"
+        trigger={{
+          title: "Send Message",
+          subtitle: props.input.session_id ? `to ${(props.input.session_id as string).slice(0, 12)}...` : "",
+          args: props.input.message ? [(props.input.message as string).slice(0, 60)] : undefined,
+        }}
+      />
+    )
+  },
+})
+
 function QuestionPrompt(props: { request: QuestionRequest }) {
   const data = useData()
   const i18n = useI18n()
