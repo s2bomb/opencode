@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { TeamsTool } from "../../src/tool/teams"
 import { Instance } from "../../src/project/instance"
 import { Session } from "../../src/session"
+import { Identifier } from "../../src/id/id"
 import { tmpdir } from "../fixture/fixture"
 
 const ctx = {
@@ -22,6 +23,24 @@ describe("tool.teams", () => {
       directory: tmp.path,
       fn: async () => {
         const parent = await Session.create({})
+
+        // Create a real assistant message so Subagent.model() can resolve
+        const msgID = Identifier.ascending("message")
+        await Session.updateMessage({
+          id: msgID,
+          sessionID: parent.id,
+          role: "assistant",
+          parentID: Identifier.ascending("message"),
+          modelID: "test-model",
+          providerID: "test-provider",
+          mode: "build",
+          agent: "build",
+          path: { cwd: tmp.path, root: tmp.path },
+          cost: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          time: { created: Date.now() },
+        })
+
         const teams = await TeamsTool.init()
 
         const start = Date.now()
@@ -34,7 +53,7 @@ describe("tool.teams", () => {
           {
             ...ctx,
             sessionID: parent.id,
-            messageID: "test-message",
+            messageID: msgID,
             extra: { bypassAgentCheck: true },
           },
         )
@@ -69,7 +88,7 @@ describe("tool.teams", () => {
             {
               ...ctx,
               sessionID: parent.id,
-              messageID: "test-message",
+              messageID: Identifier.ascending("message"),
               extra: { bypassAgentCheck: true },
             },
           ),

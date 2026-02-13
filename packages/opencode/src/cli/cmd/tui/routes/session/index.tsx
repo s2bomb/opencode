@@ -43,6 +43,7 @@ import type { EditTool } from "@/tool/edit"
 import type { ApplyPatchTool } from "@/tool/apply_patch"
 import type { WebFetchTool } from "@/tool/webfetch"
 import type { TaskTool } from "@/tool/task"
+import type { TeamsTool } from "@/tool/teams"
 import type { QuestionTool } from "@/tool/question"
 import type { SkillTool } from "@/tool/skill"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
@@ -1415,6 +1416,8 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
   const shouldHide = createMemo(() => {
     if (ctx.showDetails()) return false
     if (props.part.state.status !== "completed") return false
+    // Never auto-hide teams — tool completes immediately but child may still be running
+    if (props.part.tool === "teams") return false
     return true
   })
 
@@ -1476,6 +1479,12 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
         </Match>
         <Match when={props.part.tool === "task"}>
           <Task {...toolprops} />
+        </Match>
+        <Match when={props.part.tool === "teams"}>
+          <Teams {...toolprops} />
+        </Match>
+        <Match when={props.part.tool === "teams_status"}>
+          <GenericTool {...toolprops} />
         </Match>
         <Match when={props.part.tool === "apply_patch"}>
           <ApplyPatch {...toolprops} />
@@ -1910,6 +1919,68 @@ function Task(props: ToolProps<typeof TaskTool>) {
         </InlineTool>
       </Match>
     </Switch>
+  )
+}
+
+function Teams(props: ToolProps<typeof TeamsTool>) {
+  const { theme } = useTheme()
+  const keybind = useKeybind()
+  const { navigate } = useRoute()
+  const sync = useSync()
+
+  const childSessionID = createMemo(() => props.metadata.sessionId as string | undefined)
+
+  // Derive activity from child SESSION status, not tool part status
+  // Check both "busy" and "retry" — retry means session is retrying after error
+  const isChildActive = createMemo(() => {
+    const id = childSessionID()
+    if (!id) return false
+    const status = sync.data.session_status?.[id]
+    return status?.type === "busy" || status?.type === "retry"
+  })
+
+  // Read child session tool parts for live display
+  const tools = createMemo(() => {
+    const id = childSessionID()
+    const msgs = sync.data.message[id ?? ""] ?? []
+    return msgs.flatMap((msg) =>
+      (sync.data.part[msg.id] ?? [])
+        .filter((part): part is ToolPart => part.type === "tool")
+        .map((part) => ({ tool: part.tool, state: part.state })),
+    )
+  })
+
+  const current = createMemo(() => tools().findLast((x) => x.state.status !== "pending"))
+
+  return (
+    <BlockTool
+      title={"# " + Locale.titlecase(props.input.subagent_type ?? "unknown") + " Team"}
+      onClick={childSessionID() ? () => navigate({ type: "session", sessionID: childSessionID()! }) : undefined}
+      part={props.part}
+      spinner={isChildActive()}
+    >
+      <box>
+        <text style={{ fg: theme.textMuted }}>
+          {props.input.description ?? ""} ({tools().length} toolcalls)
+        </text>
+        <Show when={current()}>
+          {(item) => {
+            const title = item().state.status === "completed" ? (item().state as any).title : ""
+            return (
+              <text style={{ fg: item().state.status === "error" ? theme.error : theme.textMuted }}>
+                └ {Locale.titlecase(item().tool)} {title}
+              </text>
+            )
+          }}
+        </Show>
+      </box>
+      <Show when={childSessionID()}>
+        <text fg={theme.text}>
+          {keybind.print("session_child_cycle")}
+          <span style={{ fg: theme.textMuted }}> view subagents</span>
+        </text>
+      </Show>
+    </BlockTool>
   )
 }
 
