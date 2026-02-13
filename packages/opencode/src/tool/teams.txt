@@ -1,0 +1,29 @@
+Launch a background subagent to handle tasks autonomously while you continue working.
+
+Unlike the Task tool which blocks until completion, the Teams tool returns immediately. The subagent runs in the background.
+
+Available agent types and the tools they have access to:
+{agents}
+
+Usage notes:
+1. The tool returns immediately with a task_id. The subagent begins working in the background.
+2. You should CONTINUE with your current work after launching — do NOT wait or poll.
+3. Use the teams_status tool to check on background tasks when you need their results.
+4. Multiple background tasks can run concurrently.
+5. Background tasks are automatically cancelled if the parent session is aborted.
+
+When to use this tool:
+- When you have independent tasks that can run in parallel with your current work
+- When a task will take significant time and doesn't block your current objective
+- When you want to delegate research or exploration while continuing a conversation
+
+When NOT to use this tool:
+- When you need the result immediately to continue — use the Task tool instead
+- When the task is trivial (< 5 seconds) — just do it inline
+- When the task depends on your current work's output
+
+When to check status with teams_status:
+- After completing your current objective, if you need the background result
+- If the user asks about background tasks
+- Before ending the conversation, to summarize completed background work
+- NOT immediately after launching — give the task time to work
