@@ -642,6 +642,16 @@ export namespace SessionPrompt {
         }
       }
 
+      // Ephemerally wrap parent-agent messages with source context
+      for (const msg of sessionMessages) {
+        if (msg.info.role !== "user" || msg.info.source !== "parent") continue
+        for (const part of msg.parts) {
+          if (part.type !== "text" || part.ignored || part.synthetic) continue
+          if (!part.text.trim()) continue
+          part.text = ["<parent-agent-message>", part.text, "</parent-agent-message>"].join("\n")
+        }
+      }
+
       await Plugin.trigger("experimental.chat.messages.transform", {}, { messages: sessionMessages })
 
       // Build system prompt, adding structured output instruction if needed
