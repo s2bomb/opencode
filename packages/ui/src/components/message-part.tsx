@@ -370,7 +370,12 @@ export function UserMessageDisplay(props: { message: UserMessage; parts: PartTyp
   }
 
   return (
-    <div data-component="user-message" data-expanded={expanded()} data-can-expand={canExpand()}>
+    <div
+      data-component="user-message"
+      data-source={props.message.source ?? "human"}
+      data-expanded={expanded()}
+      data-can-expand={canExpand()}
+    >
       <Show when={attachments().length > 0}>
         <div data-slot="user-message-attachments">
           <For each={attachments()}>
@@ -402,6 +407,9 @@ export function UserMessageDisplay(props: { message: UserMessage; parts: PartTyp
             )}
           </For>
         </div>
+      </Show>
+      <Show when={props.message.source === "parent"}>
+        <div data-slot="user-message-source-label">Agent Message</div>
       </Show>
       <Show when={text()}>
         <div data-slot="user-message-text" ref={(el) => (textRef = el)} onClick={toggleExpanded}>
