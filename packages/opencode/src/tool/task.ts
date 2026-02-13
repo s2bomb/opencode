@@ -128,6 +128,7 @@ export const TaskTool = Tool.define("task", async (ctx) => {
       const result = await SessionPrompt.prompt({
         messageID,
         sessionID: session.id,
+        source: "parent",
         model: {
           modelID: model.modelID,
           providerID: model.providerID,
