@@ -1,0 +1,11 @@
+Check the status of background tasks launched with the teams tool.
+
+Returns the status of all background subagent sessions for the current session, including:
+- Running tasks: shows which tools are currently executing
+- Completed tasks: includes the final result text
+- Errored tasks: shows the error message
+
+Usage notes:
+- Call with no arguments to see ALL background tasks
+- Only call this when you actually need to check results or verify completion
+- Do NOT poll repeatedly — check once when you need the information
