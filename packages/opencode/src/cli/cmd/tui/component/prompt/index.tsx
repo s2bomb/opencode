@@ -574,6 +574,14 @@ export function Prompt(props: PromptProps) {
     const variant = local.model.variant.current()
 
     if (store.mode === "shell") {
+      if (isChildSession()) {
+        toast.show({
+          message: "Shell mode is not available in subagent sessions",
+          variant: "warning",
+        })
+        setStore("mode", "normal")
+        return
+      }
       sdk.client.session.shell({
         sessionID,
         agent: local.agent.current().name,
@@ -592,6 +600,13 @@ export function Prompt(props: PromptProps) {
         return sync.data.command.some((x) => x.name === command)
       })
     ) {
+      if (isChildSession()) {
+        toast.show({
+          message: "Commands are not available in subagent sessions",
+          variant: "warning",
+        })
+        return
+      }
       // Parse command from first line, preserve multi-line content in arguments
       const firstLineEnd = inputText.indexOf("\n")
       const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -877,6 +892,7 @@ export function Prompt(props: PromptProps) {
                   }
                 }
                 if (e.name === "!" && input.visualCursor.offset === 0) {
+                  if (isChildSession()) return
                   setStore("placeholder", Math.floor(Math.random() * SHELL_PLACEHOLDERS.length))
                   setStore("mode", "shell")
                   e.preventDefault()

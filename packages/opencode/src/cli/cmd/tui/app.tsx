@@ -472,6 +472,7 @@ function App() {
       category: "Agent",
       hidden: true,
       onSelect: () => {
+        if (route.data.type === "session" && sync.session.get(route.data.sessionID)?.parentID) return
         local.agent.move(1)
       },
     },
@@ -492,6 +493,7 @@ function App() {
       category: "Agent",
       hidden: true,
       onSelect: () => {
+        if (route.data.type === "session" && sync.session.get(route.data.sessionID)?.parentID) return
         local.agent.move(-1)
       },
     },
