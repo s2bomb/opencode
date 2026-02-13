@@ -1,0 +1,20 @@
+Send a message to an existing subagent session created by the Task or Teams tool.
+
+Use this to continue a conversation with a subagent that's already working, give additional instructions, or respond to a subagent's question.
+
+The session_id parameter should be the task_id from a previous Task tool call or session_id from a Teams tool call.
+
+Usage notes:
+1. The message is delivered immediately — the subagent will see it on its next processing step.
+2. If the subagent is busy, the message is queued and processed when the current step finishes.
+3. If the subagent is idle, the message triggers it to start processing again.
+4. You do NOT need to check session status before sending — the tool handles both cases.
+
+When to use this tool:
+- Give follow-up instructions to a running or completed subagent
+- Respond to a question from a subagent
+- Redirect a subagent's work mid-task
+
+When NOT to use this tool:
+- To start a NEW task — use Task or Teams instead
+- To check on a subagent's progress — use teams_status instead

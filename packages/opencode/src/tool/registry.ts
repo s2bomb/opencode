@@ -8,6 +8,7 @@ import { ReadTool } from "./read"
 import { TaskTool } from "./task"
 import { TeamsTool } from "./teams"
 import { TeamsStatusTool } from "./teams_status"
+import { SendMessageTool } from "./send_message"
 import { TodoWriteTool, TodoReadTool } from "./todo"
 import { WebFetchTool } from "./webfetch"
 import { WriteTool } from "./write"
@@ -109,6 +110,7 @@ export namespace ToolRegistry {
       TaskTool,
       TeamsTool,
       TeamsStatusTool,
+      SendMessageTool,
       WebFetchTool,
       TodoWriteTool,
       // TodoReadTool,
