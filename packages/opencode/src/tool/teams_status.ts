@@ -17,7 +17,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
   async execute(params, ctx) {
     const children = params.session_id
       ? [await Session.get(params.session_id).catch(() => undefined)].filter((x): x is Session.Info => x !== undefined)
-      : await Session.children(ctx.sessionID)
+      : await Session.children({ parentID: ctx.sessionID })
 
     if (children.length === 0) {
       return {

@@ -61,8 +61,7 @@ export namespace SystemPrompt {
   async function buildSessionContext(sessionID: string) {
     try {
       const session = await Session.get(sessionID)
-      const children = await Session.children(sessionID)
-      const active = children.filter((c) => !c.time.archived)
+      const active = await Session.children({ parentID: sessionID, active: true })
 
       if (!session.parentID && active.length === 0) return null
 

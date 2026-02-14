@@ -46,8 +46,7 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
       if (!agent) throw new Error(`Unknown agent type: ${params.subagent_type}`)
 
       // Check name uniqueness among active children
-      const siblings = await Session.children(ctx.sessionID)
-      const active = siblings.filter((c) => !c.time.archived)
+      const active = await Session.children({ parentID: ctx.sessionID, active: true })
       const duplicate = active.find((c) => c.name?.toLowerCase() === params.name.toLowerCase())
       if (duplicate) {
         const names = active
