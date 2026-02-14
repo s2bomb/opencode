@@ -2,13 +2,16 @@ Send a message to a parent or child agent session.
 
 Use this to communicate with agents in your direct parent-child relationship:
 - If you are a child session, you can message your parent (to report progress, ask questions, or escalate issues)
-- If you are a parent session, you can message your children (to give follow-up instructions or answer questions)
+- If you are a parent session, you can message your teammates or children (to give follow-up instructions or answer questions)
 
-Your parent and child session IDs are listed in your system prompt under the <session-context> block.
+Your teammates and their names are listed in your system prompt under the <session-context> block.
 
-The session_id parameter should be:
-- Your parent's session ID (available in <session-context>) when messaging upward
-- A child's session ID (from Task/Teams tool result or <session-context>) when messaging downward
+Parameters:
+- name: The teammate's name (preferred). Use this to message teammates listed in <session-context>.
+- session_id: A session ID (fallback). Use this when the target has no name, or for parent sessions.
+- message: The message content.
+
+Provide either name or session_id (or both). When messaging a named teammate, prefer name over session_id.
 
 Usage notes:
 1. The message is delivered immediately — the recipient will see it on their next processing step.
@@ -20,8 +23,8 @@ Usage notes:
 When to use this tool:
 - Report progress or results to your parent
 - Ask your parent for clarification or additional instructions
-- Give follow-up instructions to a child session
-- Answer a question from a child session
+- Give follow-up instructions to a teammate
+- Answer a question from a teammate
 - Coordinate work across parent-child boundaries
 
 When NOT to use this tool:
