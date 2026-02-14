@@ -771,7 +771,7 @@ export function Prompt(props: PromptProps) {
 
   const placeholderText = createMemo(() => {
     if (isChildSession()) return "Reply to subagent..."
-    if (props.sessionID) return undefined
+    if (props.sessionID) return ""
     if (store.mode === "shell") {
       const example = SHELL_PLACEHOLDERS[store.placeholder % SHELL_PLACEHOLDERS.length]
       return `Run a command... "${example}"`
