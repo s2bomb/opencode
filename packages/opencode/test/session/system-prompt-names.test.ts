@@ -215,3 +215,294 @@ describe("US-13: Parent name in child view", () => {
     })
   })
 })
+
+describe("US-13: Active teammates listing", () => {
+  test("T-04: Parent with named active children shows Active teammates with name-first format", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child1 = await Session.create({ parentID: parent.id, name: "researcher" })
+        await Session.setTitle({ sessionID: child1.id, title: "Investigating API patterns" })
+        const child2 = await Session.create({ parentID: parent.id, name: "architect" })
+        await Session.setTitle({ sessionID: child2.id, title: "Designing module structure" })
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Active teammates:")
+        expect(output).toMatch(/- researcher \(ses_[a-zA-Z0-9]+\) \u2014 "Investigating API patterns"/)
+        expect(output).toMatch(/- architect \(ses_[a-zA-Z0-9]+\) \u2014 "Designing module structure"/)
+        expect(output).not.toContain("- ID:")
+        expect(output).not.toContain("Child sessions:")
+
+        await Session.remove(child1.id)
+        await Session.remove(child2.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-05: Parent with named teammates shows send_message instruction", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id, name: "alice" })
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Active teammates:")
+        expect(output).toContain("Send messages using: send_message with the teammate's name.")
+
+        await Session.remove(child.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-06: Parent with only unnamed children shows Child sessions legacy format", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child1 = await Session.create({ parentID: parent.id })
+        await Session.setTitle({ sessionID: child1.id, title: "Background task" })
+        const child2 = await Session.create({ parentID: parent.id })
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Child sessions:")
+        expect(output).not.toContain("Active teammates:")
+        expect(output).not.toContain("Other child sessions:")
+        expect(output).not.toContain("Send messages using:")
+        expect(output).toContain("- ID:")
+
+        await Session.remove(child1.id)
+        await Session.remove(child2.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-07: Mixed named and unnamed children show both sections", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const named = await Session.create({ parentID: parent.id, name: "alice" })
+        await Session.setTitle({ sessionID: named.id, title: "Research task" })
+        const unnamed = await Session.create({ parentID: parent.id })
+        await Session.setTitle({ sessionID: unnamed.id, title: "Background task" })
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Active teammates:")
+        expect(output).toContain("Other child sessions:")
+        expect(output).toContain("alice")
+        expect(output).toContain(unnamed.id)
+        expect(output.indexOf("Active teammates:")).toBeLessThan(output.indexOf("Other child sessions:"))
+        expect(output).toContain("Send messages using: send_message with the teammate's name.")
+
+        await Session.remove(named.id)
+        await Session.remove(unnamed.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+})
+
+describe("US-13: Truncation", () => {
+  test("T-11: Exactly 10 named children shows all with no truncation", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const kids = []
+        for (let i = 0; i < 10; i++) {
+          const child = await Session.create({ parentID: parent.id, name: `agent${i}` })
+          kids.push(child)
+        }
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Active teammates:")
+        for (let i = 0; i < 10; i++) {
+          expect(output).toContain(`agent${i}`)
+        }
+        expect(output).not.toContain("...and")
+        expect(output).not.toContain("more")
+
+        for (const child of kids) await Session.remove(child.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-12: Exactly 11 named children shows 10 plus truncation message", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const kids = []
+        for (let i = 0; i < 11; i++) {
+          const child = await Session.create({ parentID: parent.id, name: `agent${i}` })
+          kids.push(child)
+        }
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Active teammates:")
+        expect(output).toContain("...and 1 more. Use teams_status to see all.")
+        const matches = output.match(/- agent\d+ \(/g)
+        expect(matches?.length).toBe(10)
+
+        for (const child of kids) await Session.remove(child.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-13: More than 10 unnamed children shows truncation in legacy format", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const kids = []
+        for (let i = 0; i < 12; i++) {
+          const child = await Session.create({ parentID: parent.id })
+          kids.push(child)
+        }
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Child sessions:")
+        expect(output).toContain("...and 2 more child sessions")
+        expect(output).not.toContain("Use teams_status to see all")
+        const matches = output.match(/- ID:/g)
+        expect(matches?.length).toBe(10)
+
+        for (const child of kids) await Session.remove(child.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-14: Named child with title shows title after em dash", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child1 = await Session.create({ parentID: parent.id, name: "alice" })
+        await Session.setTitle({ sessionID: child1.id, title: "Research agent" })
+        const child2 = await Session.create({ parentID: parent.id, name: "bob" })
+
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toMatch(/- alice \(ses_[a-zA-Z0-9]+\) \u2014 "Research agent"/)
+        expect(output).toContain("\u2014")
+
+        await Session.remove(child1.id)
+        await Session.remove(child2.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+})
+
+describe("US-13: Integration — backward compat and multi-level", () => {
+  test("T-16: All unnamed hierarchy preserves legacy format exactly", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({})
+        await Session.setTitle({ sessionID: parent.id, title: "Parent task" })
+        const child = await Session.create({ parentID: parent.id })
+        await Session.setTitle({ sessionID: child.id, title: "Child task" })
+
+        // Child's view
+        const result1 = await SystemPrompt.environment(model, child.id)
+        const output1 = result1.join("\n")
+
+        expect(output1).toContain("<session-context>")
+        expect(output1).not.toContain("Your name:")
+        expect(output1).not.toContain("Name:")
+        expect(output1).toContain("Parent session:")
+        expect(output1).toContain(parent.id)
+        expect(output1).toContain("Title: Parent task")
+
+        // Parent's view
+        const result2 = await SystemPrompt.environment(model, parent.id)
+        const output2 = result2.join("\n")
+
+        expect(output2).not.toContain("Your name:")
+        expect(output2).not.toContain("Active teammates:")
+        expect(output2).toContain("Child sessions:")
+        expect(output2).toContain(child.id)
+
+        await Session.remove(child.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+
+  test("T-17: Three-level hierarchy: unnamed grandparent, named parent, named child", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const grandparent = await Session.create({})
+        const parent = await Session.create({ parentID: grandparent.id, name: "coordinator" })
+        const child = await Session.create({ parentID: parent.id, name: "worker" })
+        await Session.setTitle({ sessionID: child.id, title: "Subtask" })
+
+        // Middle node (parent) view
+        const result = await SystemPrompt.environment(model, parent.id)
+        const output = result.join("\n")
+
+        expect(output).toContain("Your name: coordinator")
+        expect(output).toContain(parent.id)
+        expect(output).toContain("Parent session:")
+        expect(output).toContain(grandparent.id)
+        // Grandparent is unnamed — no Name: line in parent block
+        const parentBlock = output.split("Parent session:")[1]?.split("\n\n")[0] ?? ""
+        expect(parentBlock).not.toContain("Name:")
+        expect(output).toContain("Active teammates:")
+        expect(output).toContain("worker")
+
+        await Session.remove(child.id)
+        await Session.remove(parent.id)
+        await Session.remove(grandparent.id)
+      },
+    })
+  })
+
+  test("T-18: environment() returns string[] single element regardless of name", async () => {
+    await Instance.provide({
+      directory: projectRoot,
+      fn: async () => {
+        const parent = await Session.create({ name: "test" })
+        const child = await Session.create({ parentID: parent.id, name: "child" })
+
+        const result1 = await SystemPrompt.environment(model, parent.id)
+        expect(Array.isArray(result1)).toBe(true)
+        expect(result1.length).toBe(1)
+        expect(typeof result1[0]).toBe("string")
+
+        const result2 = await SystemPrompt.environment(model)
+        expect(Array.isArray(result2)).toBe(true)
+        expect(result2.length).toBe(1)
+        expect(typeof result2[0]).toBe("string")
+
+        await Session.remove(child.id)
+        await Session.remove(parent.id)
+      },
+    })
+  })
+})
