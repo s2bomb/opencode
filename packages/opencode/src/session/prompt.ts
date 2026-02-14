@@ -647,16 +647,18 @@ export namespace SessionPrompt {
       // Ephemerally wrap parent-agent messages with source context
       for (const msg of sessionMessages) {
         if (msg.info.role !== "user" || msg.info.source !== "parent") continue
+        const name = msg.info.sourceName ?? "unknown"
         for (const part of msg.parts) {
           if (part.type !== "text" || part.ignored || part.synthetic) continue
           if (!part.text.trim()) continue
-          part.text = ["<parent-agent-message>", part.text, "</parent-agent-message>"].join("\n")
+          part.text = [`<parent-agent-message name="${name}">`, part.text, `</parent-agent-message>`].join("\n")
         }
       }
 
       // Ephemerally wrap child-agent messages with source context
       for (const msg of sessionMessages) {
         if (msg.info.role !== "user" || msg.info.source !== "child") continue
+        const name = msg.info.sourceName ?? "unknown"
         const title = msg.info.sourceSessionID
           ? ((await Session.get(msg.info.sourceSessionID).catch(() => null))?.title ?? "unknown")
           : "unknown"
@@ -664,7 +666,7 @@ export namespace SessionPrompt {
           if (part.type !== "text" || part.ignored || part.synthetic) continue
           if (!part.text.trim()) continue
           part.text = [
-            `<child-agent-message sessionId="${msg.info.sourceSessionID ?? "unknown"}" title="${title}">`,
+            `<child-agent-message name="${name}" sessionId="${msg.info.sourceSessionID ?? "unknown"}" title="${title}">`,
             part.text,
             `</child-agent-message>`,
           ].join("\n")

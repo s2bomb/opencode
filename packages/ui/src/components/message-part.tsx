@@ -409,7 +409,9 @@ export function UserMessageDisplay(props: { message: UserMessage; parts: PartTyp
         </div>
       </Show>
       <Show when={props.message.source === "parent" || props.message.source === "child"}>
-        <div data-slot="user-message-source-label">Agent Message</div>
+        <div data-slot="user-message-source-label" class={props.message.sourceName ? "capitalize" : undefined}>
+          {props.message.sourceName ?? "Agent Message"}
+        </div>
       </Show>
       <Show when={text()}>
         <div data-slot="user-message-text" ref={(el) => (textRef = el)} onClick={toggleExpanded}>

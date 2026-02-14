@@ -1231,7 +1231,12 @@ function UserMessage(props: {
                   }
                 >
                   <text fg={theme.textMuted}>
-                    <span style={{ bg: theme.info, fg: theme.backgroundPanel, bold: true }}> AGENT </span>
+                    <span style={{ bg: theme.info, fg: theme.backgroundPanel, bold: true }}>
+                      {" "}
+                      {props.message.sourceName
+                        ? Locale.truncate(props.message.sourceName.toUpperCase(), 16)
+                        : "AGENT"}{" "}
+                    </span>
                   </text>
                 </Show>
               }

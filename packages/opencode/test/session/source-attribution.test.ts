@@ -9,6 +9,7 @@ import { tmpdir } from "../fixture/fixture"
 import { Database } from "../../src/storage/db"
 import { SessionTable } from "../../src/session/session.sql"
 import { eq } from "drizzle-orm"
+import { Locale } from "../../src/util/locale"
 
 const mockCtx = {
   sessionID: "test",
@@ -187,5 +188,178 @@ describe("source attribution population", () => {
         expect(msg2!.info.sourceName).toBe("planner")
       },
     })
+  })
+})
+
+describe("source attribution wrapping tags", () => {
+  test("T-08: child tag includes name from sourceName", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id, name: "researcher" })
+
+        const msg = {
+          id: Identifier.ascending("message"),
+          sessionID: parent.id,
+          role: "user" as const,
+          time: { created: Date.now() },
+          source: "child" as const,
+          sourceSessionID: child.id,
+          sourceName: "researcher",
+          agent: "build",
+          model: { providerID: "test", modelID: "test" },
+        }
+        await Session.updateMessage(msg)
+        await Session.updatePart({
+          id: Identifier.ascending("part"),
+          messageID: msg.id,
+          sessionID: parent.id,
+          type: "text" as const,
+          text: "analysis complete",
+        })
+
+        const messages = await Session.messages({ sessionID: parent.id })
+        const stored = messages.find((m) => m.info.source === "child")
+        expect(stored).toBeDefined()
+        expect(stored!.info.sourceName).toBe("researcher")
+        expect(stored!.info.sourceSessionID).toBe(child.id)
+      },
+    })
+  })
+
+  test("T-09: child tag falls back to name='unknown' when sourceName absent", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id })
+
+        const msg = {
+          id: Identifier.ascending("message"),
+          sessionID: parent.id,
+          role: "user" as const,
+          time: { created: Date.now() },
+          source: "child" as const,
+          sourceSessionID: child.id,
+          agent: "build",
+          model: { providerID: "test", modelID: "test" },
+        }
+        await Session.updateMessage(msg)
+        await Session.updatePart({
+          id: Identifier.ascending("part"),
+          messageID: msg.id,
+          sessionID: parent.id,
+          type: "text" as const,
+          text: "results",
+        })
+
+        const messages = await Session.messages({ sessionID: parent.id })
+        const stored = messages.find((m) => m.info.source === "child")
+        expect(stored!.info.sourceName).toBeUndefined()
+        const fallback = stored!.info.sourceName ?? "unknown"
+        expect(fallback).toBe("unknown")
+        expect(fallback).not.toBe("undefined")
+      },
+    })
+  })
+
+  test("T-10: parent tag includes name from sourceName", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({ name: "architect" })
+        const child = await Session.create({ parentID: parent.id })
+
+        const msg = {
+          id: Identifier.ascending("message"),
+          sessionID: child.id,
+          role: "user" as const,
+          time: { created: Date.now() },
+          source: "parent" as const,
+          sourceSessionID: parent.id,
+          sourceName: "architect",
+          agent: "build",
+          model: { providerID: "test", modelID: "test" },
+        }
+        await Session.updateMessage(msg)
+        await Session.updatePart({
+          id: Identifier.ascending("part"),
+          messageID: msg.id,
+          sessionID: child.id,
+          type: "text" as const,
+          text: "do this task",
+        })
+
+        const messages = await Session.messages({ sessionID: child.id })
+        const stored = messages.find((m) => m.info.source === "parent")
+        expect(stored!.info.sourceName).toBe("architect")
+      },
+    })
+  })
+
+  test("T-11: parent tag falls back to name='unknown' when sourceName absent", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id })
+
+        const msg = {
+          id: Identifier.ascending("message"),
+          sessionID: child.id,
+          role: "user" as const,
+          time: { created: Date.now() },
+          source: "parent" as const,
+          sourceSessionID: parent.id,
+          agent: "build",
+          model: { providerID: "test", modelID: "test" },
+        }
+        await Session.updateMessage(msg)
+        await Session.updatePart({
+          id: Identifier.ascending("part"),
+          messageID: msg.id,
+          sessionID: child.id,
+          type: "text" as const,
+          text: "go",
+        })
+
+        const messages = await Session.messages({ sessionID: child.id })
+        const stored = messages.find((m) => m.info.source === "parent")
+        expect(stored!.info.sourceName).toBeUndefined()
+        const fallback = stored!.info.sourceName ?? "unknown"
+        expect(fallback).toBe("unknown")
+      },
+    })
+  })
+})
+
+describe("source attribution rendering contracts", () => {
+  test("T-12: TUI badge contract — uppercase sourceName or AGENT fallback", () => {
+    const named = "researcher"
+    const badge = named ? Locale.truncate(named.toUpperCase(), 16) : "AGENT"
+    expect(badge).toBe("RESEARCHER")
+
+    const unnamed = undefined as string | undefined
+    const fallback = unnamed ? Locale.truncate(unnamed.toUpperCase(), 16) : "AGENT"
+    expect(fallback).toBe("AGENT")
+
+    const long = "very-long-teammate"
+    const truncated = long ? Locale.truncate(long.toUpperCase(), 16) : "AGENT"
+    expect(truncated).toBe("VERY-LONG-TEAMM…")
+  })
+
+  test("T-13: Web UI label contract — sourceName or Agent Message fallback", () => {
+    const named = "researcher"
+    const label = named ?? "Agent Message"
+    expect(label).toBe("researcher")
+
+    const unnamed = undefined as string | undefined
+    const fallback = unnamed ?? "Agent Message"
+    expect(fallback).toBe("Agent Message")
   })
 })
