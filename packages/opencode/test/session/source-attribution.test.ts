@@ -363,3 +363,126 @@ describe("source attribution rendering contracts", () => {
     expect(fallback).toBe("Agent Message")
   })
 })
+
+describe("source attribution silent failure guards", () => {
+  test("T-14: human messages never have sourceName", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const session = await Session.create({ name: "researcher" })
+        await SessionPrompt.prompt({
+          sessionID: session.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "hello world" }],
+        })
+        const messages = await Session.messages({ sessionID: session.id })
+        const msg = messages.find((m) => m.info.role === "user")
+        expect(msg!.info.source).toBeUndefined()
+        expect(msg!.info.sourceSessionID).toBeUndefined()
+        expect(msg!.info.sourceName).toBeUndefined()
+      },
+    })
+  })
+
+  test("T-15: bidirectional — both directions have correct sourceName", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({ name: "alice" })
+        const child = await Session.create({ parentID: parent.id, name: "bob" })
+        await SessionPrompt.prompt({
+          sessionID: parent.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+        await SessionPrompt.prompt({
+          sessionID: child.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+        const tool = await SendMessageTool.init()
+        await tool.execute({ session_id: child.id, message: "alice to bob" }, { ...mockCtx, sessionID: parent.id })
+        await tool.execute({ session_id: parent.id, message: "bob to alice" }, { ...mockCtx, sessionID: child.id })
+
+        const childMsgs = await Session.messages({ sessionID: child.id })
+        const parentMsg = childMsgs.find((m) => m.info.source === "parent")
+        expect(parentMsg!.info.sourceName).toBe("alice")
+        expect(parentMsg!.info.sourceSessionID).toBe(parent.id)
+
+        const parentMsgs = await Session.messages({ sessionID: parent.id })
+        const childMsg = parentMsgs.find((m) => m.info.source === "child")
+        expect(childMsg!.info.sourceName).toBe("bob")
+        expect(childMsg!.info.sourceSessionID).toBe(child.id)
+      },
+    })
+  })
+
+  test("T-16: sourceName persists through write/read cycle", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id, name: "databot" })
+        await SessionPrompt.prompt({
+          sessionID: parent.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+        const tool = await SendMessageTool.init()
+        await tool.execute({ session_id: parent.id, message: "data ready" }, { ...mockCtx, sessionID: child.id })
+
+        // Read path 1: Session.messages
+        const via1 = await Session.messages({ sessionID: parent.id })
+        const msg1 = via1.find((m) => m.info.source === "child")
+        expect(msg1!.info.sourceName).toBe("databot")
+
+        // Read path 2: MessageV2.stream
+        const via2 = [] as MessageV2.WithParts[]
+        for await (const m of MessageV2.stream(parent.id)) via2.push(m)
+        const msg2 = via2.find((m) => m.info.source === "child")
+        expect(msg2!.info.sourceName).toBe("databot")
+      },
+    })
+  })
+
+  test("T-17: multiple named teammates — each message has distinct sourceName", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const alice = await Session.create({ parentID: parent.id, name: "alice" })
+        const bob = await Session.create({ parentID: parent.id, name: "bob" })
+        const charlie = await Session.create({ parentID: parent.id, name: "charlie" })
+        await SessionPrompt.prompt({
+          sessionID: parent.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+        const tool = await SendMessageTool.init()
+        await tool.execute({ session_id: parent.id, message: "from alice" }, { ...mockCtx, sessionID: alice.id })
+        await tool.execute({ session_id: parent.id, message: "from bob" }, { ...mockCtx, sessionID: bob.id })
+        await tool.execute({ session_id: parent.id, message: "from charlie" }, { ...mockCtx, sessionID: charlie.id })
+
+        const messages = await Session.messages({ sessionID: parent.id })
+        const childMsgs = messages.filter((m) => m.info.role === "user" && m.info.source === "child")
+        expect(childMsgs.length).toBe(3)
+        const names = childMsgs.map((m) => m.info.sourceName).sort()
+        expect(names).toEqual(["alice", "bob", "charlie"])
+      },
+    })
+  })
+})
