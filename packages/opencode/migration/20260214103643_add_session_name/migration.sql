@@ -1,0 +1,2 @@
+ALTER TABLE `session` ADD `name` text;--> statement-breakpoint
+CREATE UNIQUE INDEX `session_active_teammate_name` ON `session` (`parent_id`, LOWER(`name`)) WHERE `time_archived` IS NULL AND `name` IS NOT NULL;
