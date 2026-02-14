@@ -189,7 +189,7 @@ describe("tool.send_message", () => {
 
         expect(result.title).toContain(child.title)
         expect(result.output).toContain("test message")
-        expect(result.output).toContain(child.id)
+        expect(result.output).toContain(child.id.slice(0, 12))
         expect(result.metadata.sessionId).toBe(child.id)
         expect(result.metadata.messageId).toBeDefined()
       },

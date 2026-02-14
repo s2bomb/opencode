@@ -135,7 +135,7 @@ describe("send_message bidirectional messaging", () => {
 
         expect(result.title).toContain(parent.title)
         expect(result.output).toContain("hello from child")
-        expect(result.output).toContain(parent.id)
+        expect(result.output).toContain(parent.id.slice(0, 12))
         expect(result.metadata.sessionId).toBe(parent.id)
         expect(result.metadata.messageId).toBeDefined()
       },

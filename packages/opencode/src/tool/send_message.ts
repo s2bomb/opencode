@@ -11,99 +11,144 @@ const RATE_LIMIT = 5
 const counts = new Map<string, number>()
 let lastMessageID = ""
 
-const parameters = z.object({
-  session_id: z.string().describe("The session ID of the subagent to send a message to"),
-  message: z.string().describe("The message to send to the subagent"),
-})
+const parameters = z
+  .object({
+    session_id: z.string().optional().describe("The session ID of the subagent to send a message to"),
+    name: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]+$/, "Name must contain only letters, numbers, hyphens, and underscores")
+      .max(50)
+      .optional()
+      .describe("The name of the teammate to send a message to"),
+    message: z.string().describe("The message to send to the subagent"),
+  })
+  .refine((data) => data.session_id || data.name, {
+    message: "At least one of session_id or name must be provided",
+  })
+
+export async function resolve(name: string, senderID: string) {
+  const all = await Session.children(senderID)
+  const active = all.filter((c) => !c.time.archived)
+  const match = active.find((c) => c.name?.toLowerCase() === name.toLowerCase())
+  if (match) return { sessionID: match.id, name: match.name }
+
+  const archived = all.find((c) => c.time.archived && c.name?.toLowerCase() === name.toLowerCase())
+  if (archived) throw new Error(`Teammate '${name}' is archived and cannot receive messages`)
+
+  const sender = await Session.get(senderID)
+  if (sender.parentID) {
+    const parent = await Session.get(sender.parentID).catch(() => undefined)
+    if (parent && !parent.time.archived && parent.name?.toLowerCase() === name.toLowerCase())
+      return { sessionID: parent.id, name: parent.name }
+    if (parent && parent.time.archived && parent.name?.toLowerCase() === name.toLowerCase())
+      throw new Error(`Teammate '${name}' is archived and cannot receive messages`)
+  }
+
+  const names = active
+    .filter((c) => c.name)
+    .map((c) => c.name!)
+    .sort()
+  if (names.length === 0) throw new Error(`No active teammate named '${name}'. You have no active teammates.`)
+  throw new Error(`No active teammate named '${name}'. Active teammates: ${names.join(", ")}`)
+}
 
 export const SendMessageTool = Tool.define("send_message", {
   description: DESCRIPTION,
   parameters,
   async execute(params, ctx) {
-    // Safety: Block self-messaging (US-17)
-    if (params.session_id === ctx.sessionID) {
-      throw new Error("Cannot send a message to your own session")
-    }
+    // Resolve target session ID from name or session_id
+    const resolved = params.name
+      ? await resolve(params.name, ctx.sessionID)
+      : { sessionID: params.session_id!, name: undefined as string | undefined }
 
-    // Safety: Rate limiting (US-15) - max 5 messages per target per turn
+    // When both provided, validate they agree
+    if (params.name && params.session_id && resolved.sessionID !== params.session_id)
+      throw new Error(
+        `Name '${params.name}' resolves to session ${resolved.sessionID}, but session_id ${params.session_id} was provided. These must match.`,
+      )
+
+    const target_id = resolved.sessionID
+
+    // Self-messaging guard
+    if (target_id === ctx.sessionID) throw new Error("Cannot send a message to your own session")
+
+    // Rate limiting — keyed by resolved ID
     if (ctx.messageID !== lastMessageID) {
       counts.clear()
       lastMessageID = ctx.messageID
     }
-    const count = counts.get(params.session_id) ?? 0
-    if (count >= RATE_LIMIT) {
+    const count = counts.get(target_id) ?? 0
+    if (count >= RATE_LIMIT)
       throw new Error(
-        `Rate limit exceeded: too many messages sent to session ${params.session_id} in this turn. Wait for a response before sending more.`,
+        `Rate limit exceeded: too many messages sent to session ${target_id} in this turn. Wait for a response before sending more.`,
       )
-    }
 
-    // Validate both current and target sessions exist
+    // Fetch sessions
     const current = await Session.get(ctx.sessionID).catch(() => {
       throw new Error(`Current session ${ctx.sessionID} not found`)
     })
 
-    const target = await Session.get(params.session_id).catch(() => {
-      throw new Error(`Session ${params.session_id} not found`)
+    const target = await Session.get(target_id).catch(() => {
+      throw new Error(`Session ${target_id} not found`)
     })
 
-    // Safety: Block archived sessions (US-16)
-    if (target.time.archived !== undefined) {
-      throw new Error(`Session ${params.session_id} is archived and cannot receive messages`)
-    }
+    // Capture target name — from resolution or session lookup
+    const targetName = resolved.name ?? target.name
 
-    // Direction auto-detection (US-3, US-4)
-    const isChild = target.parentID === ctx.sessionID // target is my child
-    const isParent = current.parentID === params.session_id // target is my parent
-
-    let source: "parent" | "child"
-    if (isChild) {
-      source = "parent"
-    } else if (isParent) {
-      source = "child"
-    } else {
+    // Archive check — adapts message based on name availability
+    if (target.time.archived !== undefined)
       throw new Error(
-        `Session ${params.session_id} is not your parent or child. You can only message sessions in your direct parent-child relationship.`,
+        targetName
+          ? `Teammate '${targetName}' is archived and cannot receive messages`
+          : `Session ${target_id} is archived and cannot receive messages`,
       )
-    }
 
-    // Get last user message to resolve agent and model (existing pattern)
-    const messages = await Session.messages({ sessionID: params.session_id })
-    const lastUserMessage = messages.filter((m) => m.info.role === "user").at(-1)
+    // Direction detection
+    const isChild = target.parentID === ctx.sessionID
+    const isParent = current.parentID === target_id
+    if (!isChild && !isParent)
+      throw new Error(
+        `Session ${target_id} is not your parent or child. You can only message sessions in your direct parent-child relationship.`,
+      )
+    const source: "parent" | "child" = isChild ? "parent" : "child"
 
-    const agent = lastUserMessage?.info.role === "user" ? lastUserMessage.info.agent : "build"
+    // Agent/model resolution from target's last user message
+    const messages = await Session.messages({ sessionID: target_id })
+    const last = messages.filter((m) => m.info.role === "user").at(-1)
+
+    const agent = last?.info.role === "user" ? last.info.agent : "build"
     const model =
-      lastUserMessage?.info.role === "user"
-        ? lastUserMessage.info.model
-        : { providerID: "anthropic", modelID: "claude-sonnet-4-20250514" }
+      last?.info.role === "user" ? last.info.model : { providerID: "anthropic", modelID: "claude-sonnet-4-20250514" }
 
-    // Inject message with detected source and sourceSessionID (US-11)
+    // Inject message
     const message = await SessionPrompt.prompt({
-      sessionID: params.session_id,
-      source, // ← DYNAMIC (was hardcoded "parent")
-      sourceSessionID: ctx.sessionID, // ← NEW FIELD (sender's ID)
+      sessionID: target_id,
+      source,
+      sourceSessionID: ctx.sessionID,
       noReply: true,
       agent,
       model,
       parts: [{ type: "text", text: params.message }],
     })
 
-    // Track successful send for rate limiting
-    counts.set(params.session_id, (counts.get(params.session_id) ?? 0) + 1)
+    // Track successful send
+    counts.set(target_id, (counts.get(target_id) ?? 0) + 1)
 
-    // Fire-and-forget loop to handle both busy and idle children
-    SessionPrompt.loop({ sessionID: params.session_id }).catch((error) => {
-      log.error("loop failed", { sessionID: params.session_id, error })
+    // Fire-and-forget loop restart
+    SessionPrompt.loop({ sessionID: target_id }).catch((error) => {
+      log.error("loop failed", { sessionID: target_id, error })
     })
 
     const preview = params.message.length > 100 ? params.message.slice(0, 100) + "..." : params.message
 
     return {
-      title: `Message sent to ${target.title}`,
+      title: `Message sent to ${targetName ?? target.title}`,
       metadata: {
-        sessionId: params.session_id,
+        sessionId: target_id,
         messageId: message.info.id,
+        targetName,
       },
-      output: `Message sent to ${source === "parent" ? "child" : "parent"} session ${params.session_id} (${target.title}):\n\n${preview}`,
+      output: `Message sent to ${source === "parent" ? "child" : "parent"} ${targetName ?? target_id.slice(0, 12) + "..."} (${target.title}):\n\n${preview}`,
     }
   },
 })
