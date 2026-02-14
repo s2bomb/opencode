@@ -1,7 +1,7 @@
 import { createStore } from "solid-js/store"
 import { batch, createEffect, createMemo } from "solid-js"
 import { useSync } from "@tui/context/sync"
-import { useTheme } from "@tui/context/theme"
+import { useTheme, tint, selectedForeground } from "@tui/context/theme"
 import { uniqueBy } from "remeda"
 import path from "path"
 import { Global } from "@/global"
@@ -12,6 +12,7 @@ import { Provider } from "@/provider/provider"
 import { useArgs } from "./args"
 import { useSDK } from "./sdk"
 import { RGBA } from "@opentui/core"
+import { teammateColorIndex } from "@/util/teammate-color"
 
 export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
   name: "Local",
@@ -19,6 +20,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const sync = useSync()
     const sdk = useSDK()
     const toast = useToast()
+    const { theme } = useTheme()
 
     function isModelValid(model: { providerID: string; modelID: string }) {
       const provider = sync.data.provider.find((x) => x.id === model.providerID)
@@ -33,6 +35,16 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       }
     }
 
+    const colors = createMemo(() => [
+      theme.secondary,
+      theme.accent,
+      theme.success,
+      theme.warning,
+      theme.primary,
+      theme.error,
+      theme.info,
+    ])
+
     const agent = iife(() => {
       const agents = createMemo(() => sync.data.agent.filter((x) => x.mode !== "subagent" && !x.hidden))
       const visibleAgents = createMemo(() => sync.data.agent.filter((x) => !x.hidden))
@@ -41,16 +53,6 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       }>({
         current: agents()[0].name,
       })
-      const { theme } = useTheme()
-      const colors = createMemo(() => [
-        theme.secondary,
-        theme.accent,
-        theme.success,
-        theme.warning,
-        theme.primary,
-        theme.error,
-        theme.info,
-      ])
       return {
         list() {
           return agents()
@@ -91,6 +93,19 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         },
       }
     })
+
+    const teammate = {
+      color(name: string, variant: "active" | "idle" = "active") {
+        const index = teammateColorIndex(name)
+        const base = colors()[index]
+        if (variant === "idle") return tint(theme.backgroundPanel, base, 0.3)
+        return base
+      },
+      textColor(name: string) {
+        const bg = teammate.color(name)
+        return selectedForeground(theme, bg)
+      },
+    }
 
     const model = iife(() => {
       const [modelStore, setModelStore] = createStore<{
@@ -402,6 +417,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const result = {
       model,
       agent,
+      teammate,
       mcp,
     }
     return result
