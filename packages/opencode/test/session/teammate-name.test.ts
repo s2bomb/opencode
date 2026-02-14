@@ -580,4 +580,82 @@ describe("Named Teammates — Data Model & Creation", () => {
       })
     })
   })
+
+  describe("Group 5: Lifecycle Verification", () => {
+    test("T-23: archived name can be reused", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const first = await Session.create({ parentID: parent.id, name: "researcher" })
+          await Session.setArchived({ sessionID: first.id, time: Date.now() })
+          const second = await Session.create({ parentID: parent.id, name: "researcher" })
+          expect(second.name).toBe("researcher")
+          expect(second.id).not.toBe(first.id)
+        },
+      })
+    })
+
+    test("T-24: case-insensitive reuse after archive", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const first = await Session.create({ parentID: parent.id, name: "Researcher" })
+          await Session.setArchived({ sessionID: first.id, time: Date.now() })
+          const second = await Session.create({ parentID: parent.id, name: "researcher" })
+          expect(second.name).toBe("researcher")
+        },
+      })
+    })
+
+    test("T-25: multiple archive-reuse cycles", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const first = await Session.create({ parentID: parent.id, name: "temp" })
+          await Session.setArchived({ sessionID: first.id, time: Date.now() })
+          const second = await Session.create({ parentID: parent.id, name: "temp" })
+          await Session.setArchived({ sessionID: second.id, time: Date.now() })
+          const third = await Session.create({ parentID: parent.id, name: "temp" })
+          expect(third.name).toBe("temp")
+          const kids = await Session.children(parent.id)
+          expect(kids.length).toBe(3)
+        },
+      })
+    })
+  })
+
+  describe("Group 6: Backward Compatibility", () => {
+    test("T-26: unnamed child sessions work normally", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const child = await Session.create({ parentID: parent.id })
+          expect(child.name).toBe(undefined)
+          await Session.setArchived({ sessionID: child.id, time: Date.now() })
+          const archived = await Session.get(child.id)
+          expect(archived.time.archived).toBeDefined()
+        },
+      })
+    })
+
+    test("T-27: root sessions work normally", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const session = await Session.create({})
+          expect(session.name).toBe(undefined)
+          expect(session.parentID).toBe(undefined)
+        },
+      })
+    })
+  })
 })

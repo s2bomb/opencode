@@ -812,6 +812,7 @@ export type Session = {
   projectID: string
   directory: string
   parentID?: string
+  name?: string
   summary?: {
     additions: number
     deletions: number
@@ -2934,6 +2935,7 @@ export type SessionCreateData = {
   body?: {
     parentID?: string
     title?: string
+    name?: string
     permission?: PermissionRuleset
   }
   path?: never

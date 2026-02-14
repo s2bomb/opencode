@@ -973,6 +973,7 @@ export class Session extends HeyApiClient {
       directory?: string
       parentID?: string
       title?: string
+      name?: string
       permission?: PermissionRuleset
     },
     options?: Options<never, ThrowOnError>,
@@ -985,6 +986,7 @@ export class Session extends HeyApiClient {
             { in: "query", key: "directory" },
             { in: "body", key: "parentID" },
             { in: "body", key: "title" },
+            { in: "body", key: "name" },
             { in: "body", key: "permission" },
           ],
         },
