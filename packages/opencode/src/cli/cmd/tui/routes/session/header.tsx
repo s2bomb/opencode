@@ -82,6 +82,20 @@ export function Header() {
       .toSorted((a, b) => a.time.created - b.time.created)
   })
 
+  const parent = createMemo(() => {
+    const id = session()?.parentID
+    if (!id) return undefined
+    return sync.data.session.find((s) => s.id === id)
+  })
+
+  const parentTitle = createMemo(() => parent()?.title ?? "Unknown")
+
+  const teammateColor = createMemo(() => {
+    const name = session()?.name
+    if (!name) return theme.text
+    return local.teammate.color(name)
+  })
+
   return (
     <box flexShrink={0}>
       <box
@@ -99,9 +113,33 @@ export function Header() {
           <Match when={session()?.parentID}>
             <box flexDirection="column" gap={1}>
               <box flexDirection={narrow() ? "column" : "row"} justifyContent="space-between" gap={narrow() ? 1 : 0}>
-                <text fg={theme.text}>
-                  <b>Subagent session</b>
-                </text>
+                <Switch>
+                  <Match when={session()?.name}>
+                    <Show
+                      when={narrow()}
+                      fallback={
+                        <text fg={theme.text}>
+                          Teammate: <span style={{ fg: teammateColor(), bold: true }}>{session()!.name}</span>
+                          <span style={{ fg: theme.textMuted }}>
+                            {" \u2022 "}Parent: {parentTitle()}
+                          </span>
+                        </text>
+                      }
+                    >
+                      <box flexDirection="column">
+                        <text fg={theme.text}>
+                          Teammate: <span style={{ fg: teammateColor(), bold: true }}>{session()!.name}</span>
+                        </text>
+                        <text fg={theme.textMuted}>Parent: {parentTitle()}</text>
+                      </box>
+                    </Show>
+                  </Match>
+                  <Match when={true}>
+                    <text fg={theme.text}>
+                      <b>Subagent session</b>
+                    </text>
+                  </Match>
+                </Switch>
                 <ContextInfo context={context} cost={cost} />
               </box>
               <box flexDirection="row" gap={2}>

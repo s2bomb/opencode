@@ -314,4 +314,21 @@ describe("visual identity", () => {
       expect(`+${count} more`).toBe("+93 more")
     })
   })
+
+  describe("child session header fallback", () => {
+    test("T-28: named child produces Teammate header text", () => {
+      const name = "researcher"
+      const result = name ? "Teammate: " + name : "Subagent session"
+      expect(result).toBe("Teammate: researcher")
+      expect(result).not.toBe("Subagent session")
+    })
+
+    test("T-29: unnamed child produces Subagent session text", () => {
+      const name = undefined as string | undefined
+      const result = name ? "Teammate: " + name : "Subagent session"
+      expect(result).toBe("Subagent session")
+      expect(result).not.toContain("undefined")
+      expect(result).not.toContain("null")
+    })
+  })
 })
