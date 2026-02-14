@@ -1487,9 +1487,20 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
           <GenericTool {...toolprops} />
         </Match>
         <Match when={props.part.tool === "send_message"}>
-          <InlineTool icon="→" pending="Sending message..." complete={toolprops.input.session_id} part={props.part}>
+          <InlineTool
+            icon="→"
+            pending="Sending message..."
+            complete={toolprops.input.session_id || toolprops.input.name}
+            part={props.part}
+          >
             Sent to{" "}
-            {toolprops.input.session_id ? (toolprops.input.session_id as string).slice(0, 12) + "..." : "subagent"}
+            {toolprops.input.name
+              ? (toolprops.input.name as string)
+              : toolprops.metadata.targetName
+                ? (toolprops.metadata.targetName as string)
+                : toolprops.input.session_id
+                  ? (toolprops.input.session_id as string).slice(0, 12) + "..."
+                  : "subagent"}
             {toolprops.input.message
               ? `: "${
                   (toolprops.input.message as string).length > 40
