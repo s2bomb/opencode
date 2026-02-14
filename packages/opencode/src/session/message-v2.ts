@@ -357,6 +357,7 @@ export namespace MessageV2 {
       .optional(),
     source: z.enum(["human", "parent", "child"]).optional(),
     sourceSessionID: z.string().optional(),
+    sourceName: z.string().optional(),
     agent: z.string(),
     model: z.object({
       providerID: z.string(),

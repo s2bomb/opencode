@@ -130,6 +130,7 @@ export type UserMessage = {
   }
   source?: "human" | "parent" | "child"
   sourceSessionID?: string
+  sourceName?: string
   agent: string
   model: {
     providerID: string
@@ -3447,6 +3448,7 @@ export type SessionPromptData = {
     variant?: string
     source?: "human" | "parent" | "child"
     sourceSessionID?: string
+    sourceName?: string
     parts: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
   }
   path: {
@@ -3637,6 +3639,7 @@ export type SessionPromptAsyncData = {
     variant?: string
     source?: "human" | "parent" | "child"
     sourceSessionID?: string
+    sourceName?: string
     parts: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
   }
   path: {

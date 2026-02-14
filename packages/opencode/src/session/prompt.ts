@@ -110,6 +110,7 @@ export namespace SessionPrompt {
     variant: z.string().optional(),
     source: z.enum(["human", "parent", "child"]).optional(),
     sourceSessionID: z.string().optional(),
+    sourceName: z.string().optional(),
     parts: z.array(
       z.discriminatedUnion("type", [
         MessageV2.TextPart.omit({
@@ -987,6 +988,7 @@ export namespace SessionPrompt {
       },
       source: input.source,
       sourceSessionID: input.sourceSessionID,
+      sourceName: input.sourceName,
       tools: input.tools,
       agent: agent.name,
       model,
