@@ -43,6 +43,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
         if (status.type === "busy") {
           return {
             sessionId: child.id,
+            name: child.name,
             title: child.title ?? "Untitled",
             status: "running" as const,
             tools: toolParts.length,
@@ -52,6 +53,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
         if (status.type === "retry") {
           return {
             sessionId: child.id,
+            name: child.name,
             title: child.title ?? "Untitled",
             status: "retrying" as const,
             message: status.message,
@@ -65,6 +67,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
         if (completed && text) {
           return {
             sessionId: child.id,
+            name: child.name,
             title: child.title ?? "Untitled",
             status: "completed" as const,
             tools: toolParts.length,
@@ -74,6 +77,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
 
         return {
           sessionId: child.id,
+          name: child.name,
           title: child.title ?? "Untitled",
           status: "unknown" as const,
         }
@@ -81,11 +85,12 @@ export const TeamsStatusTool = Tool.define("teams_status", {
     )
 
     const lines = statuses.map((s) => {
-      if (s.status === "running") return `- ${s.sessionId} (${s.title}): RUNNING (${s.tools} tool calls so far)`
-      if (s.status === "retrying") return `- ${s.sessionId} (${s.title}): RETRYING — ${s.message}`
+      const id = s.name ? `${s.name} (${s.sessionId})` : s.sessionId
+      if (s.status === "running") return `- ${id}: RUNNING (${s.tools} tool calls so far)`
+      if (s.status === "retrying") return `- ${id}: RETRYING — ${s.message}`
       if (s.status === "completed")
-        return [`- ${s.sessionId} (${s.title}): COMPLETED (${s.tools} tool calls)`, `  Result: ${s.result}`].join("\n")
-      return `- ${s.sessionId} (${s.title}): UNKNOWN (session may have been interrupted)`
+        return [`- ${id}: COMPLETED (${s.tools} tool calls)`, `  Result: ${s.result}`].join("\n")
+      return `- ${id}: UNKNOWN (session may have been interrupted)`
     })
 
     const output = [`Background tasks (${statuses.length}):`, "", ...lines].join("\n")

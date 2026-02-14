@@ -7,6 +7,7 @@ import { Identifier } from "../../src/id/id"
 import { tmpdir } from "../fixture/fixture"
 import { eq } from "drizzle-orm"
 import { TeamsTool } from "../../src/tool/teams"
+import { TeamsStatusTool } from "../../src/tool/teams_status"
 
 const ctx = {
   sessionID: "test",
@@ -526,6 +527,55 @@ describe("Named Teammates — Data Model & Creation", () => {
           expect(archived.length).toBe(2)
           expect(active.length).toBe(1)
           expect(active[0].name).toBe("temp")
+        },
+      })
+    })
+  })
+
+  describe("Group 4: Teams Status Integration", () => {
+    test("T-20: named child shows name in teams_status output", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          await Session.create({ parentID: parent.id, name: "researcher" })
+          const tool = await TeamsStatusTool.init()
+          const status = await tool.execute({}, { ...ctx, sessionID: parent.id })
+          expect(status.output).toContain("researcher")
+        },
+      })
+    })
+
+    test("T-21: unnamed child shows session ID without undefined or null", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const child = await Session.create({ parentID: parent.id })
+          const tool = await TeamsStatusTool.init()
+          const status = await tool.execute({}, { ...ctx, sessionID: parent.id })
+          expect(status.output).toContain(child.id)
+          expect(status.output).not.toContain("undefined")
+          expect(status.output).not.toContain("null")
+        },
+      })
+    })
+
+    test("T-22: mixed named and unnamed children both display correctly", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          await Session.create({ parentID: parent.id, name: "alice" })
+          await Session.create({ parentID: parent.id })
+          const tool = await TeamsStatusTool.init()
+          const status = await tool.execute({}, { ...ctx, sessionID: parent.id })
+          expect(status.output).toContain("alice")
+          expect(status.output).not.toContain("undefined")
+          expect(status.output).not.toContain("null")
         },
       })
     })
