@@ -46,6 +46,7 @@ describe("tool.teams", () => {
         const start = Date.now()
         const result = await teams.execute(
           {
+            name: "test-teammate",
             description: "test bg task",
             prompt: "echo test",
             subagent_type: "general",
@@ -60,7 +61,7 @@ describe("tool.teams", () => {
         const elapsed = Date.now() - start
 
         expect(elapsed).toBeLessThan(500)
-        expect(result.output).toContain("task_id:")
+        expect(result.output).toContain("teammate:")
         expect(result.output).toContain("status: launched")
         expect(result.metadata.sessionId).toBeDefined()
 
@@ -81,6 +82,7 @@ describe("tool.teams", () => {
         await expect(
           teams.execute(
             {
+              name: "invalid-teammate",
               description: "invalid",
               prompt: "test",
               subagent_type: "nonexistent-agent",

@@ -1,16 +1,20 @@
-Launch a background subagent to handle tasks autonomously while you continue working.
+Launch a background teammate with a unique name to handle tasks autonomously while you continue working.
 
-Unlike the Task tool which blocks until completion, the Teams tool returns immediately. The subagent runs in the background.
+Unlike the Task tool which blocks until completion, the Teams tool returns immediately. The teammate runs in the background.
+
+Every teammate must have a unique name (alphanumeric, hyphens, underscores, 1-50 chars). Names are how you identify and message teammates.
 
 Available agent types and the tools they have access to:
 {agents}
 
 Usage notes:
-1. The tool returns immediately with a task_id. The subagent begins working in the background.
+1. The tool returns immediately with the teammate name. The teammate begins working in the background.
 2. You should CONTINUE with your current work after launching — do NOT wait or poll.
-3. Use the teams_status tool to check on background tasks when you need their results.
-4. Multiple background tasks can run concurrently.
-5. Background tasks are automatically cancelled if the parent session is aborted.
+3. Use send_message with the teammate's name to communicate with them.
+4. Use the teams_status tool to check on all teammates when you need their results.
+5. Multiple teammates can run concurrently.
+6. Teammates are automatically cancelled if the parent session is aborted.
+7. Teammate names must be unique among active teammates. Archived teammate names can be reused.
 
 When to use this tool:
 - When you have independent tasks that can run in parallel with your current work
@@ -23,7 +27,7 @@ When NOT to use this tool:
 - When the task depends on your current work's output
 
 When to check status with teams_status:
-- After completing your current objective, if you need the background result
-- If the user asks about background tasks
-- Before ending the conversation, to summarize completed background work
-- NOT immediately after launching — give the task time to work
+- After completing your current objective, if you need a teammate's results
+- If the user asks about teammates
+- Before ending the conversation, to summarize completed teammate work
+- NOT immediately after launching — give teammates time to work

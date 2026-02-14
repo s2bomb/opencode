@@ -47,6 +47,7 @@ describe("teams integration", () => {
 
         const result = await teams.execute(
           {
+            name: "abort-test",
             description: "abort test",
             prompt: "test",
             subagent_type: "general",
@@ -135,6 +136,7 @@ describe("teams integration", () => {
         // (no API key configured in test env) but the .catch() should handle it
         const result = await teams.execute(
           {
+            name: "error-test",
             description: "error test",
             prompt: "test",
             subagent_type: "general",

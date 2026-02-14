@@ -24,6 +24,7 @@ export namespace Subagent {
   export async function session(input: {
     parentID: string
     description: string
+    name?: string
     agent: Agent.Info
     taskID?: string
     disableTools?: string[]
@@ -38,6 +39,7 @@ export namespace Subagent {
 
     return await Session.create({
       parentID: input.parentID,
+      name: input.name,
       title: input.description + ` (@${input.agent.name} subagent)`,
       permission: [
         { permission: "todowrite", pattern: "*", action: "deny" },
@@ -61,9 +63,11 @@ export namespace Subagent {
     const msg = await MessageV2.get({ sessionID, messageID })
     if (msg.info.role !== "assistant") throw new Error("Not an assistant message")
 
-    return agent.model ?? {
-      modelID: msg.info.modelID,
-      providerID: msg.info.providerID,
-    }
+    return (
+      agent.model ?? {
+        modelID: msg.info.modelID,
+        providerID: msg.info.providerID,
+      }
+    )
   }
 }

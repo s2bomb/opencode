@@ -11,6 +11,12 @@ import DESCRIPTION from "./teams.txt"
 const log = Log.create({ service: "tool.teams" })
 
 const parameters = z.object({
+  name: z
+    .string()
+    .min(1, "Name must be at least 1 character")
+    .max(50, "Name must not exceed 50 characters")
+    .regex(/^[a-zA-Z0-9_-]+$/, "Name must contain only letters, numbers, hyphens, and underscores")
+    .describe("A unique name for this teammate (e.g., 'researcher', 'architect')"),
   description: z.string().describe("A short (3-5 words) description of the task"),
   prompt: z.string().describe("The task for the agent to perform"),
   subagent_type: z.string().describe("The type of specialized agent to use for this task"),
@@ -41,6 +47,7 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
       const session = await Subagent.session({
         parentID: ctx.sessionID,
         description: params.description,
+        name: params.name,
         agent,
         disableTools: ["teams"],
       })
@@ -89,18 +96,18 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
         })
 
       const output = [
-        `task_id: ${session.id}`,
+        `teammate: ${params.name}`,
         `agent: @${agent.name}`,
         `status: launched`,
         "",
-        "The task is now running in the background.",
+        "The teammate is now running in the background.",
         "Continue with your current work.",
-        "Use the teams_status tool to check on background tasks when needed.",
+        `Send messages using: send_message with name "${params.name}"`,
       ].join("\n")
 
       return {
         title: params.description,
-        metadata: { sessionId: session.id, model: mdl },
+        metadata: { sessionId: session.id, name: params.name, model: mdl },
         output,
       }
     },
