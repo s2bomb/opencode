@@ -6,6 +6,7 @@ import { Tool } from "./tool"
 import { Subagent } from "./subagent"
 import { Log } from "../util/log"
 import { Config } from "../config/config"
+import { Session } from "../session"
 import DESCRIPTION from "./teams.txt"
 
 const log = Log.create({ service: "tool.teams" })
@@ -43,6 +44,18 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
 
       const agent = await Agent.get(params.subagent_type)
       if (!agent) throw new Error(`Unknown agent type: ${params.subagent_type}`)
+
+      // Check name uniqueness among active children
+      const siblings = await Session.children(ctx.sessionID)
+      const active = siblings.filter((c) => !c.time.archived)
+      const duplicate = active.find((c) => c.name?.toLowerCase() === params.name.toLowerCase())
+      if (duplicate) {
+        const names = active
+          .filter((c) => c.name)
+          .map((c) => c.name)
+          .join(", ")
+        throw new Error(`Teammate named '${params.name}' already exists. Active teammates: ${names}`)
+      }
 
       const session = await Subagent.session({
         parentID: ctx.sessionID,

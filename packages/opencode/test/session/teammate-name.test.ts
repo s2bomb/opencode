@@ -287,4 +287,247 @@ describe("Named Teammates — Data Model & Creation", () => {
       })
     })
   })
+
+  describe("Group 3: Uniqueness Enforcement", () => {
+    test("T-13: exact duplicate name rejected with active teammate list", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const msgID = Identifier.ascending("message")
+          await Session.updateMessage({
+            id: msgID,
+            sessionID: parent.id,
+            role: "assistant",
+            parentID: Identifier.ascending("message"),
+            modelID: "test-model",
+            providerID: "test-provider",
+            mode: "build",
+            agent: "build",
+            path: { cwd: tmp.path, root: tmp.path },
+            cost: 0,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            time: { created: Date.now() },
+          })
+          const teams = await TeamsTool.init()
+          const toolCtx = { ...ctx, sessionID: parent.id, messageID: msgID, extra: { bypassAgentCheck: true } }
+
+          await teams.execute(
+            { name: "researcher", description: "test", prompt: "test", subagent_type: "general" },
+            toolCtx,
+          )
+
+          await expect(
+            teams.execute(
+              { name: "researcher", description: "test", prompt: "test", subagent_type: "general" },
+              toolCtx,
+            ),
+          ).rejects.toThrow(/already exists/)
+
+          // Verify the error message also includes active teammate list
+          try {
+            await teams.execute(
+              { name: "researcher", description: "test", prompt: "test", subagent_type: "general" },
+              toolCtx,
+            )
+          } catch (e: any) {
+            expect(e.message).toContain("Active teammates:")
+            expect(e.message).toContain("researcher")
+          }
+
+          // Verify no extra child was created
+          const kids = await Session.children(parent.id)
+          expect(kids.length).toBe(1)
+        },
+      })
+    })
+
+    test("T-14: case-insensitive duplicate rejected, error lists original case", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const msgID = Identifier.ascending("message")
+          await Session.updateMessage({
+            id: msgID,
+            sessionID: parent.id,
+            role: "assistant",
+            parentID: Identifier.ascending("message"),
+            modelID: "test-model",
+            providerID: "test-provider",
+            mode: "build",
+            agent: "build",
+            path: { cwd: tmp.path, root: tmp.path },
+            cost: 0,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            time: { created: Date.now() },
+          })
+          const teams = await TeamsTool.init()
+          const toolCtx = { ...ctx, sessionID: parent.id, messageID: msgID, extra: { bypassAgentCheck: true } }
+
+          await teams.execute(
+            { name: "DataCollector", description: "test", prompt: "test", subagent_type: "general" },
+            toolCtx,
+          )
+
+          await expect(
+            teams.execute(
+              { name: "datacollector", description: "test", prompt: "test", subagent_type: "general" },
+              toolCtx,
+            ),
+          ).rejects.toThrow(/already exists/)
+
+          // Verify the error message lists the original case
+          try {
+            await teams.execute(
+              { name: "datacollector", description: "test", prompt: "test", subagent_type: "general" },
+              toolCtx,
+            )
+          } catch (e: any) {
+            expect(e.message).toContain("DataCollector")
+          }
+        },
+      })
+    })
+
+    test("T-15: archived teammates excluded from uniqueness check", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          const msgID = Identifier.ascending("message")
+          await Session.updateMessage({
+            id: msgID,
+            sessionID: parent.id,
+            role: "assistant",
+            parentID: Identifier.ascending("message"),
+            modelID: "test-model",
+            providerID: "test-provider",
+            mode: "build",
+            agent: "build",
+            path: { cwd: tmp.path, root: tmp.path },
+            cost: 0,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            time: { created: Date.now() },
+          })
+          const teams = await TeamsTool.init()
+          const toolCtx = { ...ctx, sessionID: parent.id, messageID: msgID, extra: { bypassAgentCheck: true } }
+
+          const alice = await teams.execute(
+            { name: "alice", description: "test", prompt: "test", subagent_type: "general" },
+            toolCtx,
+          )
+          const bob = await teams.execute(
+            { name: "bob", description: "test", prompt: "test", subagent_type: "general" },
+            toolCtx,
+          )
+          const charlie = await teams.execute(
+            { name: "charlie", description: "test", prompt: "test", subagent_type: "general" },
+            toolCtx,
+          )
+
+          // Archive bob
+          await Session.setArchived({ sessionID: bob.metadata.sessionId, time: Date.now() })
+
+          // Try creating "Alice" (case-insensitive) - should fail
+          await expect(
+            teams.execute({ name: "Alice", description: "test", prompt: "test", subagent_type: "general" }, toolCtx),
+          ).rejects.toThrow(/already exists/)
+
+          // Verify error lists active teammates but not bob
+          try {
+            await teams.execute(
+              { name: "Alice", description: "test", prompt: "test", subagent_type: "general" },
+              toolCtx,
+            )
+          } catch (e: any) {
+            expect(e.message).toContain("alice")
+            expect(e.message).toContain("charlie")
+            expect(e.message).not.toContain("bob")
+          }
+        },
+      })
+    })
+
+    test("T-16: DB-level constraint prevents duplicate names in same parent", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          await Session.create({ parentID: parent.id, name: "Alpha" })
+
+          // SQLite constraint should reject this
+          await expect(Session.create({ parentID: parent.id, name: "alpha" })).rejects.toThrow()
+        },
+      })
+    })
+
+    test("T-17: different parents can have children with same name", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent1 = await Session.create({})
+          const parent2 = await Session.create({})
+
+          const child1 = await Session.create({ parentID: parent1.id, name: "worker" })
+          const child2 = await Session.create({ parentID: parent2.id, name: "worker" })
+
+          expect(child1.name).toBe("worker")
+          expect(child2.name).toBe("worker")
+          expect(child1.parentID).toBe(parent1.id)
+          expect(child2.parentID).toBe(parent2.id)
+        },
+      })
+    })
+
+    test("T-18: multiple unnamed children allowed under same parent", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+          await Session.create({ parentID: parent.id })
+          await Session.create({ parentID: parent.id })
+          await Session.create({ parentID: parent.id })
+
+          const kids = await Session.children(parent.id)
+          expect(kids.length).toBe(3)
+          expect(kids.every((c) => c.name === undefined)).toBe(true)
+        },
+      })
+    })
+
+    test("T-19: name can be reused after archiving", async () => {
+      await using tmp = await tmpdir({ git: true })
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const parent = await Session.create({})
+
+          const child1 = await Session.create({ parentID: parent.id, name: "temp" })
+          await Session.setArchived({ sessionID: child1.id, time: Date.now() })
+
+          const child2 = await Session.create({ parentID: parent.id, name: "temp" })
+          await Session.setArchived({ sessionID: child2.id, time: Date.now() })
+
+          const child3 = await Session.create({ parentID: parent.id, name: "temp" })
+
+          const kids = await Session.children(parent.id)
+          expect(kids.length).toBe(3)
+
+          const archived = kids.filter((c) => c.time.archived !== undefined)
+          const active = kids.filter((c) => c.time.archived === undefined)
+
+          expect(archived.length).toBe(2)
+          expect(active.length).toBe(1)
+          expect(active[0].name).toBe("temp")
+        },
+      })
+    })
+  })
 })
