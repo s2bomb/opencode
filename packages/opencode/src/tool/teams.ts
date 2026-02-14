@@ -76,17 +76,17 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
         parts,
       })
 
-      promise.finally(() => {
-        ctx.abort.removeEventListener("abort", cancel)
-      })
-
-      promise.catch((error) => {
-        log.error("background session failed", {
-          sessionID: session.id,
-          parentID: ctx.sessionID,
-          error: error instanceof Error ? error.message : String(error),
+      promise
+        .finally(() => {
+          ctx.abort.removeEventListener("abort", cancel)
         })
-      })
+        .catch((error) => {
+          log.error("background session failed", {
+            sessionID: session.id,
+            parentID: ctx.sessionID,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        })
 
       const output = [
         `task_id: ${session.id}`,
