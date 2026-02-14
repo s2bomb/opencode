@@ -1392,13 +1392,21 @@ ToolRegistry.register({
 ToolRegistry.register({
   name: "send_message",
   render(props) {
+    const display = props.input.name
+      ? (props.input.name as string)
+      : props.metadata.targetName
+        ? (props.metadata.targetName as string)
+        : props.input.session_id
+          ? `${(props.input.session_id as string).slice(0, 12)}...`
+          : ""
+
     return (
       <BasicTool
         {...props}
         icon="comment"
         trigger={{
           title: "Send Message",
-          subtitle: props.input.session_id ? `to ${(props.input.session_id as string).slice(0, 12)}...` : "",
+          subtitle: display ? `to ${display}` : "",
           args: props.input.message ? [(props.input.message as string).slice(0, 60)] : undefined,
         }}
       />
