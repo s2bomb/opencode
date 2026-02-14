@@ -969,6 +969,7 @@ export namespace SessionPrompt {
         created: Date.now(),
       },
       source: input.source,
+      sourceSessionID: input.sourceSessionID,
       tools: input.tools,
       agent: agent.name,
       model,
