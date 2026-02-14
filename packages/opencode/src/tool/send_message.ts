@@ -125,6 +125,7 @@ export const SendMessageTool = Tool.define("send_message", {
       sessionID: target_id,
       source,
       sourceSessionID: ctx.sessionID,
+      sourceName: current.name,
       noReply: true,
       agent,
       model,
