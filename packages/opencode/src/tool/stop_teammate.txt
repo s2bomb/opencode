@@ -1,0 +1,5 @@
+Stop a running teammate by name.
+
+This cancels the teammate's execution and archives their session. Any sub-teammates spawned by the target are also stopped.
+
+Stopping an already-stopped teammate succeeds (idempotent). Teammate names are listed in your <session-context>.
