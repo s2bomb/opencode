@@ -16,17 +16,41 @@ export const SendMessageTool = Tool.define("send_message", {
   description: DESCRIPTION,
   parameters,
   async execute(params, ctx) {
-    // Validate target session exists
+    // Safety: Block self-messaging (US-17)
+    if (params.session_id === ctx.sessionID) {
+      throw new Error("Cannot send a message to your own session")
+    }
+
+    // Validate both current and target sessions exist
+    const current = await Session.get(ctx.sessionID).catch(() => {
+      throw new Error(`Current session ${ctx.sessionID} not found`)
+    })
+
     const target = await Session.get(params.session_id).catch(() => {
       throw new Error(`Session ${params.session_id} not found`)
     })
 
-    // Validate parent-child relationship
-    if (target.parentID !== ctx.sessionID) {
-      throw new Error(`Session ${params.session_id} is not a child of the current session`)
+    // Safety: Block archived sessions (US-16)
+    if (target.time.archived !== undefined) {
+      throw new Error(`Session ${params.session_id} is archived and cannot receive messages`)
     }
 
-    // Get last user message to resolve agent and model
+    // Direction auto-detection (US-3, US-4)
+    const isChild = target.parentID === ctx.sessionID // target is my child
+    const isParent = current.parentID === params.session_id // target is my parent
+
+    let source: "parent" | "child"
+    if (isChild) {
+      source = "parent"
+    } else if (isParent) {
+      source = "child"
+    } else {
+      throw new Error(
+        `Session ${params.session_id} is not your parent or child. You can only message sessions in your direct parent-child relationship.`,
+      )
+    }
+
+    // Get last user message to resolve agent and model (existing pattern)
     const messages = await Session.messages({ sessionID: params.session_id })
     const lastUserMessage = messages.filter((m) => m.info.role === "user").at(-1)
 
@@ -36,10 +60,11 @@ export const SendMessageTool = Tool.define("send_message", {
         ? lastUserMessage.info.model
         : { providerID: "anthropic", modelID: "claude-sonnet-4-20250514" }
 
-    // Inject message with source: "parent"
+    // Inject message with detected source and sourceSessionID (US-11)
     const message = await SessionPrompt.prompt({
       sessionID: params.session_id,
-      source: "parent",
+      source, // ← DYNAMIC (was hardcoded "parent")
+      sourceSessionID: ctx.sessionID, // ← NEW FIELD (sender's ID)
       noReply: true,
       agent,
       model,
@@ -59,7 +84,7 @@ export const SendMessageTool = Tool.define("send_message", {
         sessionId: params.session_id,
         messageId: message.info.id,
       },
-      output: `Message sent to subagent session ${params.session_id} (${target.title}):\n\n${preview}`,
+      output: `Message sent to ${source === "parent" ? "child" : "parent"} session ${params.session_id} (${target.title}):\n\n${preview}`,
     }
   },
 })

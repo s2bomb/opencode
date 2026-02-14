@@ -227,7 +227,7 @@ describe("send_message integration", () => {
               sessionID: grandparent.id,
             },
           ),
-        ).rejects.toThrow("not a child")
+        ).rejects.toThrow("not your parent or child")
       },
     })
   })

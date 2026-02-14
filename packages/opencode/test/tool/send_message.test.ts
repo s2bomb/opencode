@@ -89,7 +89,7 @@ describe("tool.send_message", () => {
               sessionID: session1.id,
             },
           ),
-        ).rejects.toThrow("not a child")
+        ).rejects.toThrow("not your parent or child")
       },
     })
   })
