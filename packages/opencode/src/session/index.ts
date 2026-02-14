@@ -63,6 +63,7 @@ export namespace Session {
       projectID: row.project_id,
       directory: row.directory,
       parentID: row.parent_id ?? undefined,
+      name: row.name ?? undefined,
       title: row.title,
       version: row.version,
       summary,
@@ -83,6 +84,7 @@ export namespace Session {
       id: info.id,
       project_id: info.projectID,
       parent_id: info.parentID,
+      name: info.name,
       slug: info.slug,
       directory: info.directory,
       title: info.title,
@@ -118,6 +120,7 @@ export namespace Session {
       projectID: z.string(),
       directory: z.string(),
       parentID: Identifier.schema("session").optional(),
+      name: z.string().optional(),
       summary: z
         .object({
           additions: z.number(),
@@ -194,6 +197,7 @@ export namespace Session {
       .object({
         parentID: Identifier.schema("session").optional(),
         title: z.string().optional(),
+        name: z.string().optional(),
         permission: Info.shape.permission,
       })
       .optional(),
@@ -202,6 +206,7 @@ export namespace Session {
         parentID: input?.parentID,
         directory: Instance.directory,
         title: input?.title,
+        name: input?.name,
         permission: input?.permission,
       })
     },
@@ -267,6 +272,7 @@ export namespace Session {
   export async function createNext(input: {
     id?: string
     title?: string
+    name?: string
     parentID?: string
     directory: string
     permission?: PermissionNext.Ruleset
@@ -278,6 +284,7 @@ export namespace Session {
       projectID: Instance.project.id,
       directory: input.directory,
       parentID: input.parentID,
+      name: input.name,
       title: input.title ?? createDefaultTitle(!!input.parentID),
       permission: input.permission,
       time: {
