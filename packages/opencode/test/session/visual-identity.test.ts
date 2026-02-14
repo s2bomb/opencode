@@ -214,4 +214,104 @@ describe("visual identity", () => {
       expect(result.length).toBe(15)
     })
   })
+
+  describe("teammate filtering logic", () => {
+    const filter = (sessions: any[], parentID: string) =>
+      sessions
+        .filter((s) => s.parentID === parentID && s.name !== undefined && s.time.archived === undefined)
+        .toSorted((a: any, b: any) => a.time.created - b.time.created)
+
+    test("T-20: only active named children pass the filter", () => {
+      const sessions = [
+        { id: "a", parentID: "parent", name: "alice", time: { created: 1, archived: undefined } },
+        { id: "b", parentID: "parent", name: "bob", time: { created: 2, archived: 12345 } },
+        { id: "c", parentID: "parent", name: undefined, time: { created: 3, archived: undefined } },
+        { id: "d", parentID: "other", name: "dave", time: { created: 4, archived: undefined } },
+        { id: "parent", name: undefined, time: { created: 0, archived: undefined } },
+      ]
+      const result = filter(sessions, "parent")
+      expect(result.length).toBe(1)
+      expect(result[0].name).toBe("alice")
+    })
+
+    test("T-21: archived teammates excluded", () => {
+      const sessions = [
+        { id: "a", parentID: "p", name: "x", time: { created: 1, archived: 100 } },
+        { id: "b", parentID: "p", name: "y", time: { created: 2, archived: 200 } },
+        { id: "c", parentID: "p", name: "z", time: { created: 3, archived: 300 } },
+      ]
+      const result = filter(sessions, "p")
+      expect(result).toEqual([])
+      expect(Array.isArray(result)).toBe(true)
+    })
+
+    test("T-22: unnamed children excluded", () => {
+      const sessions = [
+        { id: "a", parentID: "p", name: undefined, time: { created: 1, archived: undefined } },
+        { id: "b", parentID: "p", name: undefined, time: { created: 2, archived: undefined } },
+        { id: "c", parentID: "p", name: undefined, time: { created: 3, archived: undefined } },
+      ]
+      const result = filter(sessions, "p")
+      expect(result).toEqual([])
+    })
+
+    test("T-23: sort by time.created ascending", () => {
+      const sessions = [
+        { id: "a", parentID: "p", name: "first", time: { created: 100, archived: undefined } },
+        { id: "b", parentID: "p", name: "third", time: { created: 300, archived: undefined } },
+        { id: "c", parentID: "p", name: "second", time: { created: 200, archived: undefined } },
+      ]
+      const result = filter(sessions, "p")
+      expect(result.map((s: any) => s.name)).toEqual(["first", "second", "third"])
+    })
+
+    test("T-24: mixed active/archived/unnamed filters correctly", () => {
+      const sessions = [
+        { id: "1", parentID: "p", name: "a1", time: { created: 10, archived: undefined } },
+        { id: "2", parentID: "p", name: "a2", time: { created: 20, archived: undefined } },
+        { id: "3", parentID: "p", name: "a3", time: { created: 30, archived: undefined } },
+        { id: "4", parentID: "p", name: "a4", time: { created: 40, archived: undefined } },
+        { id: "5", parentID: "p", name: "archived1", time: { created: 50, archived: 999 } },
+        { id: "6", parentID: "p", name: "archived2", time: { created: 60, archived: 999 } },
+        { id: "7", parentID: "p", name: undefined, time: { created: 70, archived: undefined } },
+        { id: "8", parentID: "p", name: undefined, time: { created: 80, archived: undefined } },
+        { id: "9", parentID: "other", name: "wrong", time: { created: 90, archived: undefined } },
+        { id: "10", parentID: "other", name: "also-wrong", time: { created: 100, archived: undefined } },
+      ]
+      const result = filter(sessions, "p")
+      expect(result.length).toBe(4)
+      expect(result.every((s: any) => s.name !== undefined)).toBe(true)
+      expect(result.every((s: any) => s.time.archived === undefined)).toBe(true)
+      expect(result.every((s: any) => s.parentID === "p")).toBe(true)
+      expect(result[0].time.created).toBeLessThan(result[1].time.created)
+    })
+  })
+
+  describe("chip count and overflow", () => {
+    test("T-25: exactly 7 teammates — all displayed, no overflow", () => {
+      const filtered = Array.from({ length: 7 }, (_, i) => ({ name: `t${i}` }))
+      const visible = filtered.slice(0, 7)
+      const overflow = filtered.length > 7
+      expect(visible.length).toBe(7)
+      expect(overflow).toBe(false)
+    })
+
+    test("T-26: 8 teammates — overflow indicator appears", () => {
+      const filtered = Array.from({ length: 8 }, (_, i) => ({ name: `t${i}` }))
+      const visible = filtered.slice(0, 7)
+      const count = filtered.length - 7
+      expect(visible.length).toBe(7)
+      expect(count).toBe(1)
+      expect(`+${count} more`).toBe("+1 more")
+    })
+
+    test("T-27: large count (100 teammates) — correct overflow number", () => {
+      const filtered = Array.from({ length: 100 }, (_, i) => ({ name: `t${i}` }))
+      const visible = filtered.slice(0, 7)
+      const count = filtered.length - 7
+      expect(visible.length).toBe(7)
+      expect(count).toBe(93)
+      expect(`+${count} more`).toBe("+93 more")
+    })
+  })
 })

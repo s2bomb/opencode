@@ -1,13 +1,15 @@
-import { type Accessor, createMemo, createSignal, Match, Show, Switch } from "solid-js"
-import { useRouteData } from "@tui/context/route"
+import { type Accessor, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { useRoute, useRouteData } from "@tui/context/route"
 import { useSync } from "@tui/context/sync"
 import { pipe, sumBy } from "remeda"
-import { useTheme } from "@tui/context/theme"
+import { tint, useTheme } from "@tui/context/theme"
 import { SplitBorder } from "@tui/component/border"
 import type { AssistantMessage, Session } from "@opencode-ai/sdk/v2"
 import { useCommandDialog } from "@tui/component/dialog-command"
 import { useKeybind } from "../../context/keybind"
 import { useTerminalDimensions } from "@opentui/solid"
+import { useLocal } from "@tui/context/local"
+import { Locale } from "@/util/locale"
 
 const Title = (props: { session: Accessor<Session> }) => {
   const { theme } = useTheme()
@@ -30,10 +32,10 @@ const ContextInfo = (props: { context: Accessor<string | undefined>; cost: Acces
 }
 
 export function Header() {
-  const route = useRouteData("session")
+  const routeData = useRouteData("session")
   const sync = useSync()
-  const session = createMemo(() => sync.session.get(route.sessionID)!)
-  const messages = createMemo(() => sync.data.message[route.sessionID] ?? [])
+  const session = createMemo(() => sync.session.get(routeData.sessionID)!)
+  const messages = createMemo(() => sync.data.message[routeData.sessionID] ?? [])
 
   const cost = createMemo(() => {
     const total = pipe(
@@ -65,6 +67,20 @@ export function Header() {
   const [hover, setHover] = createSignal<"parent" | "prev" | "next" | null>(null)
   const dimensions = useTerminalDimensions()
   const narrow = createMemo(() => dimensions().width < 80)
+
+  const local = useLocal()
+  const route = useRoute()
+
+  const teammates = createMemo((): Array<Session & { name: string }> => {
+    const current = session()
+    if (!current) return []
+    return sync.data.session
+      .filter(
+        (s): s is Session & { name: string } =>
+          s.parentID === current.id && s.name !== undefined && s.time.archived === undefined,
+      )
+      .toSorted((a, b) => a.time.created - b.time.created)
+  })
 
   return (
     <box flexShrink={0}>
@@ -123,9 +139,50 @@ export function Header() {
             </box>
           </Match>
           <Match when={true}>
-            <box flexDirection={narrow() ? "column" : "row"} justifyContent="space-between" gap={1}>
-              <Title session={session} />
-              <ContextInfo context={context} cost={cost} />
+            <box flexDirection="column">
+              <box flexDirection={narrow() ? "column" : "row"} justifyContent="space-between" gap={1}>
+                <Title session={session} />
+                <ContextInfo context={context} cost={cost} />
+              </box>
+              <Show when={teammates().length > 0}>
+                <box flexDirection="row" gap={1} flexWrap="wrap" marginTop={1}>
+                  <For each={teammates().slice(0, 7)}>
+                    {(t) => {
+                      const [hover, setHover] = createSignal(false)
+                      const variant = () => {
+                        const s = sync.data.session_status[t.id]
+                        if (s?.type === "busy" || s?.type === "retry") return "active" as const
+                        return "idle" as const
+                      }
+                      return (
+                        <box
+                          onMouseOver={() => setHover(true)}
+                          onMouseOut={() => setHover(false)}
+                          onMouseUp={() => route.navigate({ type: "session", sessionID: t.id })}
+                        >
+                          <text>
+                            <span
+                              style={{
+                                bg: hover()
+                                  ? tint(local.teammate.color(t.name, variant()), theme.backgroundElement, 0.3)
+                                  : local.teammate.color(t.name, variant()),
+                                fg: local.teammate.textColor(t.name),
+                                bold: true,
+                              }}
+                            >
+                              {" "}
+                              {Locale.truncate(t.name, 15)}{" "}
+                            </span>
+                          </text>
+                        </box>
+                      )
+                    }}
+                  </For>
+                  <Show when={teammates().length > 7}>
+                    <text fg={theme.textMuted}>+{teammates().length - 7} more (t)</text>
+                  </Show>
+                </box>
+              </Show>
             </box>
           </Match>
         </Switch>
