@@ -383,7 +383,7 @@ export namespace Session {
       return Database.use((db) => {
         const row = db
           .update(SessionTable)
-          .set({ time_archived: input.time })
+          .set({ time_archived: input.time ?? null })
           .where(eq(SessionTable.id, input.sessionID))
           .returning()
           .get()
@@ -392,6 +392,33 @@ export namespace Session {
         Database.effect(() => Bus.publish(Event.Updated, { info }))
         return info
       })
+    },
+  )
+
+  export const archive = fn(
+    z.object({
+      sessionID: Identifier.schema("session"),
+      time: z.number().optional(),
+    }),
+    async (input) => {
+      const time = input.time ?? Date.now()
+
+      const kids = await children({ parentID: input.sessionID })
+      for (const kid of kids) {
+        if (kid.time.archived !== undefined) continue
+        try {
+          await archive({ sessionID: kid.id, time })
+        } catch (err) {
+          log.error("child archival failed", {
+            parentID: input.sessionID,
+            childID: kid.id,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+
+      SessionPrompt.cancel(input.sessionID)
+      return setArchived({ sessionID: input.sessionID, time })
     },
   )
 
