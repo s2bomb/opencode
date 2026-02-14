@@ -180,4 +180,38 @@ describe("visual identity", () => {
       expect(raw).not.toBe(upper)
     })
   })
+
+  describe("badge/chip text truncation", () => {
+    test("T-15: name at 15 chars — no truncation", () => {
+      const name = "123456789012345"
+      const result = Locale.truncate(name, 15)
+      expect(result).toBe("123456789012345")
+      expect(result.length).toBe(15)
+    })
+
+    test("T-16: name at 16 chars — truncates", () => {
+      const name = "1234567890123456"
+      const result = Locale.truncate(name, 15)
+      expect(result).toBe("12345678901234\u2026")
+      expect(result.length).toBe(15)
+    })
+
+    test("T-17: long name (50 chars) truncates to exactly 15", () => {
+      const name = "a".repeat(50)
+      const result = Locale.truncate(name, 15)
+      expect(result.length).toBe(15)
+      expect(result).toBe("a".repeat(14) + "\u2026")
+    })
+
+    test("T-18: short name (1 char) — no truncation", () => {
+      expect(Locale.truncate("a", 15)).toBe("a")
+    })
+
+    test("T-19: badge pipeline — uppercase then truncate at 15", () => {
+      const name = "very-long-teammate"
+      const result = Locale.truncate(name.toUpperCase(), 15)
+      expect(result).toBe("VERY-LONG-TEAM\u2026")
+      expect(result.length).toBe(15)
+    })
+  })
 })

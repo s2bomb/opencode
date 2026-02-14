@@ -1231,10 +1231,18 @@ function UserMessage(props: {
                   }
                 >
                   <text fg={theme.textMuted}>
-                    <span style={{ bg: theme.info, fg: theme.backgroundPanel, bold: true }}>
+                    <span
+                      style={{
+                        bg: props.message.sourceName ? local.teammate.color(props.message.sourceName) : theme.info,
+                        fg: props.message.sourceName
+                          ? local.teammate.textColor(props.message.sourceName)
+                          : theme.backgroundPanel,
+                        bold: true,
+                      }}
+                    >
                       {" "}
                       {props.message.sourceName
-                        ? Locale.truncate(props.message.sourceName.toUpperCase(), 16)
+                        ? Locale.truncate(props.message.sourceName.toUpperCase(), 15)
                         : "AGENT"}{" "}
                     </span>
                   </text>
