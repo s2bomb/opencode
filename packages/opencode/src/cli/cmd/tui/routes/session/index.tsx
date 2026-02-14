@@ -57,6 +57,7 @@ import { TodoItem } from "../../component/todo-item"
 import { DialogMessage } from "./dialog-message"
 import type { PromptInfo } from "../../component/prompt/history"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
+import { DialogSelect } from "@tui/ui/dialog-select"
 import { DialogTimeline } from "./dialog-timeline"
 import { DialogForkFromTimeline } from "./dialog-fork-from-timeline"
 import { DialogSessionRename } from "../../component/dialog-session-rename"
@@ -292,6 +293,17 @@ export function Session() {
   }
 
   const local = useLocal()
+
+  const teammates = createMemo((): Array<(typeof sync.data.session)[number] & { name: string }> => {
+    const current = session()
+    if (!current) return []
+    return sync.data.session
+      .filter(
+        (s): s is (typeof sync.data.session)[number] & { name: string } =>
+          s.parentID === current.id && s.name !== undefined && s.time.archived === undefined,
+      )
+      .toSorted((a, b) => a.time.created - b.time.created)
+  })
 
   function moveChild(direction: number) {
     if (children().length === 1) return
@@ -892,6 +904,30 @@ export function Session() {
           })
         }
         dialog.clear()
+      },
+    },
+    {
+      title: "Select teammate",
+      value: "session.teammate.select",
+      keybind: "session_teammate_selector",
+      category: "Session",
+      hidden: true,
+      enabled: teammates().length > 0,
+      onSelect: (dialog) => {
+        dialog.replace(() => (
+          <DialogSelect
+            title="Teammates"
+            options={teammates().map((t) => ({
+              title: t.name,
+              value: t.id,
+              description: sync.data.session_status[t.id]?.type === "busy" ? "working" : "idle",
+            }))}
+            onSelect={(option) => {
+              navigate({ type: "session", sessionID: option.value })
+              dialog.clear()
+            }}
+          />
+        ))
       },
     },
   ])

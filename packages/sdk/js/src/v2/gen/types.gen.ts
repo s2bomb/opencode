@@ -1375,6 +1375,10 @@ export type KeybindsConfig = {
    * Toggle thinking blocks visibility
    */
   display_thinking?: string
+  /**
+   * Open teammate selector
+   */
+  session_teammate_selector?: string
 }
 
 /**
@@ -3063,7 +3067,7 @@ export type SessionUpdateData = {
   body?: {
     title?: string
     time?: {
-      archived?: number
+      archived?: number | null
     }
   }
   path: {
