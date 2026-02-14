@@ -1161,7 +1161,7 @@ function UserMessage(props: {
   const { theme } = useTheme()
   const [hover, setHover] = createSignal(false)
   const queued = createMemo(() => props.pending && props.message.id > props.pending)
-  const parent = createMemo(() => props.message.source === "parent")
+  const parent = createMemo(() => props.message.source === "parent" || props.message.source === "child")
   const color = createMemo(() => {
     if (parent()) return theme.info
     return local.agent.color(props.message.agent)

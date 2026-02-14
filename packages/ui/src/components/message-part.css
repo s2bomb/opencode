@@ -110,7 +110,8 @@
     font-weight: var(--font-weight-medium);
   }
 
-  &[data-source="parent"] [data-slot="user-message-text"] {
+  &[data-source="parent"] [data-slot="user-message-text"],
+  &[data-source="child"] [data-slot="user-message-text"] {
     border-left: 2px solid var(--icon-info-base);
   }
 

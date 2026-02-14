@@ -653,6 +653,23 @@ export namespace SessionPrompt {
         }
       }
 
+      // Ephemerally wrap child-agent messages with source context
+      for (const msg of sessionMessages) {
+        if (msg.info.role !== "user" || msg.info.source !== "child") continue
+        const title = msg.info.sourceSessionID
+          ? ((await Session.get(msg.info.sourceSessionID).catch(() => null))?.title ?? "unknown")
+          : "unknown"
+        for (const part of msg.parts) {
+          if (part.type !== "text" || part.ignored || part.synthetic) continue
+          if (!part.text.trim()) continue
+          part.text = [
+            `<child-agent-message sessionId="${msg.info.sourceSessionID ?? "unknown"}" title="${title}">`,
+            part.text,
+            `</child-agent-message>`,
+          ].join("\n")
+        }
+      }
+
       await Plugin.trigger("experimental.chat.messages.transform", {}, { messages: sessionMessages })
 
       // Build system prompt, adding structured output instruction if needed

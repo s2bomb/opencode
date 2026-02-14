@@ -1477,7 +1477,8 @@ export class Session extends HeyApiClient {
       format?: OutputFormat
       system?: string
       variant?: string
-      source?: "human" | "parent"
+      source?: "human" | "parent" | "child"
+      sourceSessionID?: string
       parts?: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
     },
     options?: Options<never, ThrowOnError>,
@@ -1498,6 +1499,7 @@ export class Session extends HeyApiClient {
             { in: "body", key: "system" },
             { in: "body", key: "variant" },
             { in: "body", key: "source" },
+            { in: "body", key: "sourceSessionID" },
             { in: "body", key: "parts" },
           ],
         },
@@ -1569,7 +1571,8 @@ export class Session extends HeyApiClient {
       format?: OutputFormat
       system?: string
       variant?: string
-      source?: "human" | "parent"
+      source?: "human" | "parent" | "child"
+      sourceSessionID?: string
       parts?: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
     },
     options?: Options<never, ThrowOnError>,
@@ -1590,6 +1593,7 @@ export class Session extends HeyApiClient {
             { in: "body", key: "system" },
             { in: "body", key: "variant" },
             { in: "body", key: "source" },
+            { in: "body", key: "sourceSessionID" },
             { in: "body", key: "parts" },
           ],
         },

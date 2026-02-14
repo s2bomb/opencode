@@ -408,7 +408,7 @@ export function UserMessageDisplay(props: { message: UserMessage; parts: PartTyp
           </For>
         </div>
       </Show>
-      <Show when={props.message.source === "parent"}>
+      <Show when={props.message.source === "parent" || props.message.source === "child"}>
         <div data-slot="user-message-source-label">Agent Message</div>
       </Show>
       <Show when={text()}>
