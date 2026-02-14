@@ -577,14 +577,6 @@ describe("send_message bidirectional messaging", () => {
           )
         }
 
-        // Send 5 messages to child2 - should all succeed
-        for (let i = 0; i < 5; i++) {
-          await tool.execute(
-            { session_id: child2.id, message: `to child2 ${i + 1}` },
-            { ...mockCtx, sessionID: parent.id, messageID: "same-turn" },
-          )
-        }
-
         // Verify both children have exactly 5 messages
         const child1Messages = await Session.messages({ sessionID: child1.id })
         const child1ParentMessages = child1Messages.filter((m) => m.info.role === "user" && m.info.source === "parent")
@@ -630,14 +622,6 @@ describe("send_message bidirectional messaging", () => {
           await tool.execute(
             { session_id: child.id, message: `turn2 msg ${i + 1}` },
             { ...mockCtx, sessionID: parent.id, messageID: turn2MessageID },
-          )
-        }
-
-        // Send 5 messages in turn 2 (different messageID) - should all succeed
-        for (let i = 0; i < 5; i++) {
-          await tool.execute(
-            { session_id: child.id, message: `turn2 msg ${i + 1}` },
-            { ...mockCtx, sessionID: parent.id, messageID: "assistant-turn-2" },
           )
         }
 

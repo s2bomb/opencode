@@ -1,12 +1,15 @@
 import z from "zod"
 import { Session } from "../session"
 import { SessionPrompt } from "../session/prompt"
-import { MessageV2 } from "../session/message-v2"
 import { Tool } from "./tool"
 import { Log } from "../util/log"
 import DESCRIPTION from "./send_message.txt"
 
 const log = Log.create({ service: "tool.send_message" })
+
+const RATE_LIMIT = 5
+const counts = new Map<string, number>()
+let lastMessageID = ""
 
 const parameters = z.object({
   session_id: z.string().describe("The session ID of the subagent to send a message to"),
@@ -23,17 +26,12 @@ export const SendMessageTool = Tool.define("send_message", {
     }
 
     // Safety: Rate limiting (US-15) - max 5 messages per target per turn
-    const RATE_LIMIT = 5
-    const parts = await MessageV2.parts(ctx.messageID)
-    const sendMessageCalls = parts.filter(
-      (p) =>
-        p.type === "tool" &&
-        p.tool === "send_message" &&
-        p.state.status !== "pending" &&
-        p.state.input?.session_id === params.session_id,
-    )
-
-    if (sendMessageCalls.length >= RATE_LIMIT) {
+    if (ctx.messageID !== lastMessageID) {
+      counts.clear()
+      lastMessageID = ctx.messageID
+    }
+    const count = counts.get(params.session_id) ?? 0
+    if (count >= RATE_LIMIT) {
       throw new Error(
         `Rate limit exceeded: too many messages sent to session ${params.session_id} in this turn. Wait for a response before sending more.`,
       )
@@ -88,6 +86,9 @@ export const SendMessageTool = Tool.define("send_message", {
       model,
       parts: [{ type: "text", text: params.message }],
     })
+
+    // Track successful send for rate limiting
+    counts.set(params.session_id, (counts.get(params.session_id) ?? 0) + 1)
 
     // Fire-and-forget loop to handle both busy and idle children
     SessionPrompt.loop({ sessionID: params.session_id }).catch((error) => {
