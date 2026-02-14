@@ -355,7 +355,8 @@ export namespace MessageV2 {
         diffs: Snapshot.FileDiff.array(),
       })
       .optional(),
-    source: z.enum(["human", "parent"]).optional(),
+    source: z.enum(["human", "parent", "child"]).optional(),
+    sourceSessionID: z.string().optional(),
     agent: z.string(),
     model: z.object({
       providerID: z.string(),

@@ -108,7 +108,8 @@ export namespace SessionPrompt {
     format: MessageV2.Format.optional(),
     system: z.string().optional(),
     variant: z.string().optional(),
-    source: z.enum(["human", "parent"]).optional(),
+    source: z.enum(["human", "parent", "child"]).optional(),
+    sourceSessionID: z.string().optional(),
     parts: z.array(
       z.discriminatedUnion("type", [
         MessageV2.TextPart.omit({
