@@ -1,6 +1,7 @@
 import z from "zod"
 import { Session } from "../session"
 import { SessionPrompt } from "../session/prompt"
+import { MessageV2 } from "../session/message-v2"
 import { Tool } from "./tool"
 import { Log } from "../util/log"
 import DESCRIPTION from "./send_message.txt"
@@ -19,6 +20,23 @@ export const SendMessageTool = Tool.define("send_message", {
     // Safety: Block self-messaging (US-17)
     if (params.session_id === ctx.sessionID) {
       throw new Error("Cannot send a message to your own session")
+    }
+
+    // Safety: Rate limiting (US-15) - max 5 messages per target per turn
+    const RATE_LIMIT = 5
+    const parts = await MessageV2.parts(ctx.messageID)
+    const sendMessageCalls = parts.filter(
+      (p) =>
+        p.type === "tool" &&
+        p.tool === "send_message" &&
+        p.state.status !== "pending" &&
+        p.state.input?.session_id === params.session_id,
+    )
+
+    if (sendMessageCalls.length >= RATE_LIMIT) {
+      throw new Error(
+        `Rate limit exceeded: too many messages sent to session ${params.session_id} in this turn. Wait for a response before sending more.`,
+      )
     }
 
     // Validate both current and target sessions exist

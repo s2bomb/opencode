@@ -11,7 +11,7 @@ import { eq } from "drizzle-orm"
 
 const mockCtx = {
   sessionID: "test",
-  messageID: "",
+  messageID: Identifier.ascending("message"),
   callID: "",
   agent: "build",
   abort: AbortSignal.any([]),
@@ -483,6 +483,168 @@ describe("send_message bidirectional messaging", () => {
         expect(parentMessage?.info.sourceSessionID).toBeDefined()
         expect(parentMessage?.info.sourceSessionID).toBe(parent.id)
         expect(parentMessage?.info.sourceSessionID).not.toBeUndefined()
+      },
+    })
+  })
+
+  // Group 5: Rate Limiting
+
+  test("T-07: Rate limit blocks 6th message to same target in same turn", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id })
+
+        await SessionPrompt.prompt({
+          sessionID: child.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+
+        const tool = await SendMessageTool.init()
+
+        const turnMessageID = Identifier.ascending("message")
+
+        // Send 5 messages successfully
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child.id, message: `message ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: turnMessageID },
+          )
+        }
+
+        // Attempt 6th message
+        await expect(
+          tool.execute(
+            { session_id: child.id, message: "message 6" },
+            { ...mockCtx, sessionID: parent.id, messageID: turnMessageID },
+          ),
+        ).rejects.toThrow("Rate limit exceeded")
+
+        // Verify exactly 5 messages were injected
+        const messages = await Session.messages({ sessionID: child.id })
+        const parentMessages = messages.filter((m) => m.info.role === "user" && m.info.source === "parent")
+        expect(parentMessages.length).toBe(5)
+      },
+    })
+  })
+
+  test("T-08: Rate limit resets per target session", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child1 = await Session.create({ parentID: parent.id })
+        const child2 = await Session.create({ parentID: parent.id })
+
+        await SessionPrompt.prompt({
+          sessionID: child1.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+
+        await SessionPrompt.prompt({
+          sessionID: child2.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+
+        const tool = await SendMessageTool.init()
+        const turnMessageID = Identifier.ascending("message")
+
+        // Send 5 messages to child1
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child1.id, message: `to child1 ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: turnMessageID },
+          )
+        }
+
+        // Send 5 messages to child2 - should all succeed
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child2.id, message: `to child2 ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: turnMessageID },
+          )
+        }
+
+        // Send 5 messages to child2 - should all succeed
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child2.id, message: `to child2 ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: "same-turn" },
+          )
+        }
+
+        // Verify both children have exactly 5 messages
+        const child1Messages = await Session.messages({ sessionID: child1.id })
+        const child1ParentMessages = child1Messages.filter((m) => m.info.role === "user" && m.info.source === "parent")
+        expect(child1ParentMessages.length).toBe(5)
+
+        const child2Messages = await Session.messages({ sessionID: child2.id })
+        const child2ParentMessages = child2Messages.filter((m) => m.info.role === "user" && m.info.source === "parent")
+        expect(child2ParentMessages.length).toBe(5)
+      },
+    })
+  })
+
+  test("T-09: Rate limit resets per assistant turn", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const parent = await Session.create({})
+        const child = await Session.create({ parentID: parent.id })
+
+        await SessionPrompt.prompt({
+          sessionID: child.id,
+          noReply: true,
+          agent: "build",
+          model: { providerID: "test-provider", modelID: "test-model" },
+          parts: [{ type: "text", text: "initial" }],
+        })
+
+        const tool = await SendMessageTool.init()
+        const turn1MessageID = Identifier.ascending("message")
+        const turn2MessageID = Identifier.ascending("message")
+
+        // Send 5 messages in turn 1
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child.id, message: `turn1 msg ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: turn1MessageID },
+          )
+        }
+
+        // Send 5 messages in turn 2 (different messageID) - should all succeed
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child.id, message: `turn2 msg ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: turn2MessageID },
+          )
+        }
+
+        // Send 5 messages in turn 2 (different messageID) - should all succeed
+        for (let i = 0; i < 5; i++) {
+          await tool.execute(
+            { session_id: child.id, message: `turn2 msg ${i + 1}` },
+            { ...mockCtx, sessionID: parent.id, messageID: "assistant-turn-2" },
+          )
+        }
+
+        // Verify child has exactly 10 messages
+        const messages = await Session.messages({ sessionID: child.id })
+        const parentMessages = messages.filter((m) => m.info.role === "user" && m.info.source === "parent")
+        expect(parentMessages.length).toBe(10)
       },
     })
   })

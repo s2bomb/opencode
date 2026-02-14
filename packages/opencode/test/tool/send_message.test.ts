@@ -8,7 +8,7 @@ import { tmpdir } from "../fixture/fixture"
 
 const ctx = {
   sessionID: "test",
-  messageID: "",
+  messageID: Identifier.ascending("message"),
   callID: "",
   agent: "build",
   abort: AbortSignal.any([]),
