@@ -116,7 +116,7 @@ const cli = yargs(hideBin(process.argv))
       console.log("Database migration complete.")
     }
   })
-  .usage("\n" + UI.logo())
+  .usage("\n" + UI.logo() + "\n" + UI.renkei())
   .completion("completion", "generate shell completion script")
   .command(AcpCommand)
   .command(McpCommand)

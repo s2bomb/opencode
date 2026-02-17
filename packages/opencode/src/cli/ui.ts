@@ -1,7 +1,7 @@
 import z from "zod"
 import { EOL } from "os"
 import { NamedError } from "@opencode-ai/util/error"
-import { logo as glyphs } from "./logo"
+import { logo as glyphs, renkei as renkeiLines } from "./logo"
 
 export namespace UI {
   export const CancelledError = NamedError.create("UICancelledError", z.void())
@@ -85,6 +85,34 @@ export namespace UI {
       result.push(draw(other, right.fg, right.shadow, right.bg))
       result.push(EOL)
     })
+    return result.join("").trimEnd()
+  }
+
+  export function renkei(pad?: string) {
+    const result: string[] = []
+    const reset = "\x1b[0m"
+    const fg = Bun.color("gray", "ansi") ?? ""
+    const bg = "\x1b[48;5;236m"
+    for (const line of renkeiLines) {
+      if (pad) result.push(pad)
+      result.push(reset)
+      for (const char of line) {
+        if (char === "#") {
+          result.push(bg, " ", reset)
+          continue
+        }
+        if (char === "%") {
+          result.push("\u2800")
+          continue
+        }
+        if (char === " ") {
+          result.push(" ")
+          continue
+        }
+        result.push(fg, bg, char, reset)
+      }
+      result.push(EOL)
+    }
     return result.join("").trimEnd()
   }
 
