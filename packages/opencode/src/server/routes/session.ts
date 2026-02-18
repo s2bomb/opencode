@@ -149,7 +149,7 @@ export const SessionRoutes = lazy(() =>
       ),
       async (c) => {
         const sessionID = c.req.valid("param").sessionID
-        const session = await Session.children({ parentID: sessionID })
+        const session = await Session.children(sessionID)
         return c.json(session)
       },
     )

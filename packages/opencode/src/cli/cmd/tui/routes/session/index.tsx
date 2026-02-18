@@ -914,6 +914,7 @@ export function Session() {
       hidden: true,
       enabled: teammates().length > 0,
       onSelect: (dialog) => {
+        if (promptRef.current?.focused) return
         dialog.replace(() => (
           <DialogSelect
             title="Teammates"

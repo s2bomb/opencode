@@ -17,7 +17,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
   async execute(params, ctx) {
     const children = params.session_id
       ? [await Session.get(params.session_id).catch(() => undefined)].filter((x): x is Session.Info => x !== undefined)
-      : await Session.children({ parentID: ctx.sessionID })
+      : await Session.children(ctx.sessionID)
 
     if (children.length === 0) {
       return {
@@ -64,6 +64,22 @@ export const TeamsStatusTool = Tool.define("teams_status", {
         const finish = lastAssistant?.info.role === "assistant" ? (lastAssistant.info as any).finish : undefined
         const completed = finish && !["tool-calls", "unknown"].includes(finish)
 
+        // Check if last tool call was standby
+        const lastTool = lastAssistant?.parts.findLast((p) => p.type === "tool") as
+          | { type: "tool"; tool: string; metadata?: Record<string, unknown> }
+          | undefined
+        if (completed && lastTool?.tool === "standby") {
+          const reason =
+            typeof lastTool.metadata?.reason === "string" ? lastTool.metadata.reason : "Waiting for instructions"
+          return {
+            sessionId: child.id,
+            name: child.name,
+            title: child.title ?? "Untitled",
+            status: "standby" as const,
+            reason,
+          }
+        }
+
         if (completed && text) {
           return {
             sessionId: child.id,
@@ -88,6 +104,7 @@ export const TeamsStatusTool = Tool.define("teams_status", {
       const id = s.name ? `${s.name} (${s.sessionId})` : s.sessionId
       if (s.status === "running") return `- ${id}: RUNNING (${s.tools} tool calls so far)`
       if (s.status === "retrying") return `- ${id}: RETRYING — ${s.message}`
+      if (s.status === "standby") return `- ${id}: STANDBY — ${s.reason}`
       if (s.status === "completed")
         return [`- ${id}: COMPLETED (${s.tools} tool calls)`, `  Result: ${s.result}`].join("\n")
       return `- ${id}: UNKNOWN (session may have been interrupted)`

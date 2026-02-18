@@ -27,7 +27,7 @@ const parameters = z
   })
 
 export async function resolve(name: string, senderID: string) {
-  const all = await Session.children({ parentID: senderID })
+  const all = await Session.children(senderID)
   const active = all.filter((c) => !c.time.archived)
   const match = active.find((c) => c.name?.toLowerCase() === name.toLowerCase())
   if (match) return { sessionID: match.id, name: match.name }

@@ -84,7 +84,7 @@ describe("Named Teammates — Data Model & Creation", () => {
           const parent = await Session.create({})
           await Session.create({ parentID: parent.id, name: "alice" })
           await Session.create({ parentID: parent.id })
-          const kids = await Session.children({ parentID: parent.id })
+          const kids = await Session.children(parent.id)
           expect(kids.length).toBe(2)
           const named = kids.find((c) => c.name === "alice")
           const unnamed = kids.find((c) => c.name === undefined)
@@ -338,7 +338,7 @@ describe("Named Teammates — Data Model & Creation", () => {
           }
 
           // Verify no extra child was created
-          const kids = await Session.children({ parentID: parent.id })
+          const kids = await Session.children(parent.id)
           expect(kids.length).toBe(1)
         },
       })
@@ -496,7 +496,7 @@ describe("Named Teammates — Data Model & Creation", () => {
           await Session.create({ parentID: parent.id })
           await Session.create({ parentID: parent.id })
 
-          const kids = await Session.children({ parentID: parent.id })
+          const kids = await Session.children(parent.id)
           expect(kids.length).toBe(3)
           expect(kids.every((c) => c.name === undefined)).toBe(true)
         },
@@ -518,7 +518,7 @@ describe("Named Teammates — Data Model & Creation", () => {
 
           const child3 = await Session.create({ parentID: parent.id, name: "temp" })
 
-          const kids = await Session.children({ parentID: parent.id })
+          const kids = await Session.children(parent.id)
           expect(kids.length).toBe(3)
 
           const archived = kids.filter((c) => c.time.archived !== undefined)
@@ -623,7 +623,7 @@ describe("Named Teammates — Data Model & Creation", () => {
           await Session.setArchived({ sessionID: second.id, time: Date.now() })
           const third = await Session.create({ parentID: parent.id, name: "temp" })
           expect(third.name).toBe("temp")
-          const kids = await Session.children({ parentID: parent.id })
+          const kids = await Session.children(parent.id)
           expect(kids.length).toBe(3)
         },
       })

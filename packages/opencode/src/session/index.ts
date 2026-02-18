@@ -10,7 +10,7 @@ import { Flag } from "../flag/flag"
 import { Identifier } from "../id/id"
 import { Installation } from "../installation"
 
-import { Database, NotFoundError, eq, and, or, like, isNull, isNotNull } from "../storage/db"
+import { Database, NotFoundError, eq, and, or, like, isNull } from "../storage/db"
 import { SessionTable, MessageTable, PartTable } from "./session.sql"
 import { Storage } from "@/storage/storage"
 import { Log } from "../util/log"
@@ -403,7 +403,7 @@ export namespace Session {
     async (input) => {
       const time = input.time ?? Date.now()
 
-      const kids = await children({ parentID: input.sessionID })
+      const kids = await children(input.sessionID)
       for (const kid of kids) {
         if (kid.time.archived !== undefined) continue
         try {
@@ -560,32 +560,41 @@ export namespace Session {
     }
   }
 
-  export const children = fn(
-    z.object({
-      parentID: Identifier.schema("session"),
-      active: z.boolean().optional(),
-    }),
-    async (input) => {
-      const project = Instance.project
-      const conditions = [eq(SessionTable.project_id, project.id), eq(SessionTable.parent_id, input.parentID)]
-      if (input.active === true) conditions.push(isNull(SessionTable.time_archived))
-      if (input.active === false) conditions.push(isNotNull(SessionTable.time_archived))
-      const rows = Database.use((db) =>
-        db
-          .select()
-          .from(SessionTable)
-          .where(and(...conditions))
-          .all(),
-      )
-      return rows.map(fromRow)
-    },
-  )
+  export const children = fn(Identifier.schema("session"), async (parentID) => {
+    const project = Instance.project
+    const rows = Database.use((db) =>
+      db
+        .select()
+        .from(SessionTable)
+        .where(and(eq(SessionTable.project_id, project.id), eq(SessionTable.parent_id, parentID)))
+        .all(),
+    )
+    return rows.map(fromRow)
+  })
+
+  export const activeChildren = fn(Identifier.schema("session"), async (parentID) => {
+    const project = Instance.project
+    const rows = Database.use((db) =>
+      db
+        .select()
+        .from(SessionTable)
+        .where(
+          and(
+            eq(SessionTable.project_id, project.id),
+            eq(SessionTable.parent_id, parentID),
+            isNull(SessionTable.time_archived),
+          ),
+        )
+        .all(),
+    )
+    return rows.map(fromRow)
+  })
 
   export const remove = fn(Identifier.schema("session"), async (sessionID) => {
     const project = Instance.project
     try {
       const session = await get(sessionID)
-      for (const child of await children({ parentID: sessionID })) {
+      for (const child of await children(sessionID)) {
         await remove(child.id)
       }
       await unshare(sessionID).catch(() => {})

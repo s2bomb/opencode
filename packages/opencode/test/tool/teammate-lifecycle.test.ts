@@ -38,8 +38,8 @@ describe("Teammate Lifecycle", () => {
     })
   }
 
-  describe("Session.children() active filter", () => {
-    test("T-01: active=true returns only non-archived children", async () => {
+  describe("Session.children() and activeChildren()", () => {
+    test("T-01: activeChildren returns only non-archived children", async () => {
       await using tmp = await tmpdir({ git: true })
       await Instance.provide({
         directory: tmp.path,
@@ -50,7 +50,7 @@ describe("Teammate Lifecycle", () => {
           const child3 = await Session.create({ parentID: parent.id })
           await Session.setArchived({ sessionID: child3.id, time: Date.now() })
 
-          const result = await Session.children({ parentID: parent.id, active: true })
+          const result = await Session.activeChildren(parent.id)
           expect(result.length).toBe(2)
           expect(result.map((r) => r.id)).toContain(child1.id)
           expect(result.map((r) => r.id)).toContain(child2.id)
@@ -60,7 +60,7 @@ describe("Teammate Lifecycle", () => {
       })
     })
 
-    test("T-02: active=false returns only archived children", async () => {
+    test("T-02: children returns all, filter for archived in caller", async () => {
       await using tmp = await tmpdir({ git: true })
       await Instance.provide({
         directory: tmp.path,
@@ -72,7 +72,8 @@ describe("Teammate Lifecycle", () => {
           await Session.setArchived({ sessionID: child2.id, time: Date.now() })
           await Session.setArchived({ sessionID: child3.id, time: Date.now() })
 
-          const result = await Session.children({ parentID: parent.id, active: false })
+          const all = await Session.children(parent.id)
+          const result = all.filter((r) => r.time.archived !== undefined)
           expect(result.length).toBe(2)
           expect(result.map((r) => r.id)).toContain(child2.id)
           expect(result.map((r) => r.id)).toContain(child3.id)
@@ -82,7 +83,7 @@ describe("Teammate Lifecycle", () => {
       })
     })
 
-    test("T-03: No filter returns all children (backward compatibility)", async () => {
+    test("T-03: children returns all children regardless of status", async () => {
       await using tmp = await tmpdir({ git: true })
       await Instance.provide({
         directory: tmp.path,
@@ -93,7 +94,7 @@ describe("Teammate Lifecycle", () => {
           const child3 = await Session.create({ parentID: parent.id })
           await Session.setArchived({ sessionID: child3.id, time: Date.now() })
 
-          const result = await Session.children({ parentID: parent.id })
+          const result = await Session.children(parent.id)
           expect(result.length).toBe(3)
           expect(result.map((r) => r.id)).toContain(child1.id)
           expect(result.map((r) => r.id)).toContain(child2.id)
@@ -106,28 +107,25 @@ describe("Teammate Lifecycle", () => {
       })
     })
 
-    test("T-04: Empty results return empty array for all filter modes", async () => {
+    test("T-04: Empty results return empty array", async () => {
       await using tmp = await tmpdir({ git: true })
       await Instance.provide({
         directory: tmp.path,
         fn: async () => {
           const parent = await Session.create({})
 
-          const none = await Session.children({ parentID: parent.id })
-          const activeNone = await Session.children({ parentID: parent.id, active: true })
-          const archivedNone = await Session.children({ parentID: parent.id, active: false })
+          const none = await Session.children(parent.id)
+          const activeNone = await Session.activeChildren(parent.id)
 
           expect(Array.isArray(none)).toBe(true)
           expect(Array.isArray(activeNone)).toBe(true)
-          expect(Array.isArray(archivedNone)).toBe(true)
           expect(none).toEqual([])
           expect(activeNone).toEqual([])
-          expect(archivedNone).toEqual([])
         },
       })
     })
 
-    test("T-05: All-archived with active=true returns empty; all-active with active=false returns empty", async () => {
+    test("T-05: All-archived with activeChildren returns empty; all-active has no archived", async () => {
       await using tmp = await tmpdir({ git: true })
       await Instance.provide({
         directory: tmp.path,
@@ -144,8 +142,8 @@ describe("Teammate Lifecycle", () => {
           await Session.create({ parentID: parentB.id })
           await Session.create({ parentID: parentB.id })
 
-          const activeOfA = await Session.children({ parentID: parentA.id, active: true })
-          const archivedOfB = await Session.children({ parentID: parentB.id, active: false })
+          const activeOfA = await Session.activeChildren(parentA.id)
+          const archivedOfB = (await Session.children(parentB.id)).filter((c) => c.time.archived !== undefined)
 
           expect(activeOfA).toEqual([])
           expect(archivedOfB).toEqual([])
@@ -198,9 +196,9 @@ describe("Teammate Lifecycle", () => {
           expect(c2.time.archived).toBe(1000)
           expect(c3.time.archived).toBe(1000)
 
-          const active = await Session.children({ parentID: parent.id, active: true })
+          const active = await Session.activeChildren(parent.id)
           expect(active).toEqual([])
-          const archived = await Session.children({ parentID: parent.id, active: false })
+          const archived = (await Session.children(parent.id)).filter((c) => c.time.archived !== undefined)
           expect(archived.length).toBe(3)
 
           expect(SessionStatus.get(parent.id).type).toBe("idle")

@@ -15,6 +15,7 @@ import { Instance } from "../project/instance"
 import { Bus } from "../bus"
 import { ProviderTransform } from "../provider/transform"
 import { SystemPrompt } from "./system"
+import { wrapAgentMessages } from "./wrapping"
 import { InstructionPrompt } from "./instruction"
 import { Plugin } from "../plugin"
 import PROMPT_PLAN from "../session/prompt/plan.txt"
@@ -644,34 +645,8 @@ export namespace SessionPrompt {
         }
       }
 
-      // Ephemerally wrap parent-agent messages with source context
-      for (const msg of sessionMessages) {
-        if (msg.info.role !== "user" || msg.info.source !== "parent") continue
-        const name = msg.info.sourceName ?? "unknown"
-        for (const part of msg.parts) {
-          if (part.type !== "text" || part.ignored || part.synthetic) continue
-          if (!part.text.trim()) continue
-          part.text = [`<parent-agent-message name="${name}">`, part.text, `</parent-agent-message>`].join("\n")
-        }
-      }
-
-      // Ephemerally wrap child-agent messages with source context
-      for (const msg of sessionMessages) {
-        if (msg.info.role !== "user" || msg.info.source !== "child") continue
-        const name = msg.info.sourceName ?? "unknown"
-        const title = msg.info.sourceSessionID
-          ? ((await Session.get(msg.info.sourceSessionID).catch(() => null))?.title ?? "unknown")
-          : "unknown"
-        for (const part of msg.parts) {
-          if (part.type !== "text" || part.ignored || part.synthetic) continue
-          if (!part.text.trim()) continue
-          part.text = [
-            `<child-agent-message name="${name}" sessionId="${msg.info.sourceSessionID ?? "unknown"}" title="${title}">`,
-            part.text,
-            `</child-agent-message>`,
-          ].join("\n")
-        }
-      }
+      // Ephemerally wrap parent/child agent messages with source context tags
+      await wrapAgentMessages(sessionMessages)
 
       await Plugin.trigger("experimental.chat.messages.transform", {}, { messages: sessionMessages })
 

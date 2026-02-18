@@ -21,7 +21,21 @@ const parameters = z.object({
   description: z.string().describe("A short (3-5 words) description of the task"),
   prompt: z.string().describe("The task for the agent to perform"),
   subagent_type: z.string().describe("The type of specialized agent to use for this task"),
+  can_reproduce: z
+    .boolean()
+    .optional()
+    .describe("Whether this teammate can spawn its own sub-teammates using the teams tool (default: false)"),
 })
+
+async function depth(sessionID: string): Promise<number> {
+  let d = 0
+  let current = await Session.get(sessionID)
+  while (current.parentID) {
+    d++
+    current = await Session.get(current.parentID)
+  }
+  return d
+}
 
 export const TeamsTool = Tool.define("teams", async (ctx) => {
   const accessible = await Subagent.agents(ctx?.agent)
@@ -46,7 +60,7 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
       if (!agent) throw new Error(`Unknown agent type: ${params.subagent_type}`)
 
       // Check name uniqueness among active children
-      const active = await Session.children({ parentID: ctx.sessionID, active: true })
+      const active = await Session.activeChildren(ctx.sessionID)
       const duplicate = active.find((c) => c.name?.toLowerCase() === params.name.toLowerCase())
       if (duplicate) {
         const names = active
@@ -61,9 +75,10 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
         description: params.description,
         name: params.name,
         agent,
-        disableTools: ["teams"],
+        disableTools: params.can_reproduce ? [] : ["teams"],
       })
 
+      const childDepth = await depth(session.id)
       const mdl = await Subagent.model(agent, ctx.sessionID, ctx.messageID)
 
       ctx.metadata({
@@ -88,7 +103,7 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
         tools: {
           todowrite: false,
           todoread: false,
-          teams: false,
+          ...(params.can_reproduce ? {} : { teams: false }),
           ...(hasTask ? {} : { task: false }),
           ...Object.fromEntries((config.experimental?.primary_tools ?? []).map((t) => [t, false])),
         },
@@ -107,20 +122,23 @@ export const TeamsTool = Tool.define("teams", async (ctx) => {
           })
         })
 
-      const output = [
-        `teammate: ${params.name}`,
-        `agent: @${agent.name}`,
-        `status: launched`,
-        "",
-        "The teammate is now running in the background.",
-        "Continue with your current work.",
-        `Send messages using: send_message with name "${params.name}"`,
-      ].join("\n")
+      const lines = [`teammate: ${params.name}`, `agent: @${agent.name}`, `status: launched`, `depth: ${childDepth}`]
+
+      if (params.can_reproduce) lines.push(`can_reproduce: true`)
+
+      lines.push("", "The teammate is now running in the background.", "Continue with your current work.")
+      lines.push(`Send messages using: send_message with name "${params.name}"`)
+
+      if (childDepth >= 3)
+        lines.push(
+          "",
+          `NOTE: This teammate tree is ${childDepth} levels deep. Deep nesting increases token usage and coordination complexity.`,
+        )
 
       return {
         title: params.description,
-        metadata: { sessionId: session.id, name: params.name, model: mdl },
-        output,
+        metadata: { sessionId: session.id, name: params.name, model: mdl, depth: childDepth },
+        output: lines.join("\n"),
       }
     },
   }

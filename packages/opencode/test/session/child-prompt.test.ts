@@ -100,7 +100,7 @@ describe("child message wrapping", () => {
           messages.push(m)
         }
 
-        const childMsg = messages.find((m) => m.info.source === "child")
+        const childMsg = messages.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(childMsg).toBeDefined()
         expect(childMsg!.info.sourceSessionID).toBe(child.id)
         expect(
@@ -188,7 +188,7 @@ describe("child message wrapping", () => {
           messages.push(m)
         }
 
-        const parentMsg = messages.find((m) => m.info.source === "parent")
+        const parentMsg = messages.find((m) => m.info.role === "user" && m.info.source === "parent")
         expect(parentMsg).toBeDefined()
         expect(parentMsg!.info.sourceSessionID).toBe(parent.id)
 

@@ -14,7 +14,7 @@ export const StopTeammateTool = Tool.define("stop_teammate", {
       .describe("The name of the teammate to stop"),
   }),
   async execute(params, ctx) {
-    const all = await Session.children({ parentID: ctx.sessionID })
+    const all = await Session.children(ctx.sessionID)
 
     if (all.length === 0) throw new Error("You have no teammates to stop")
 

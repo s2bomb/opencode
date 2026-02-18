@@ -263,13 +263,15 @@ describe("send_message bidirectional messaging", () => {
 
         // Verify child received parent message
         const childMessages = await Session.messages({ sessionID: child.id })
-        const childMsg = childMessages.find((m) => m.info.source === "parent" && m.info.sourceSessionID === parent.id)
+        const childMsg = childMessages.find(
+          (m) => m.info.role === "user" && m.info.source === "parent" && m.info.sourceSessionID === parent.id,
+        )
         expect(childMsg).toBeDefined()
 
         // Verify grandparent received child message
         const grandparentMessages = await Session.messages({ sessionID: grandparent.id })
         const grandparentMsg = grandparentMessages.find(
-          (m) => m.info.source === "child" && m.info.sourceSessionID === parent.id,
+          (m) => m.info.role === "user" && m.info.source === "child" && m.info.sourceSessionID === parent.id,
         )
         expect(grandparentMsg).toBeDefined()
       },

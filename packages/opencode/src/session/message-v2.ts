@@ -397,6 +397,9 @@ export namespace MessageV2 {
       created: z.number(),
       completed: z.number().optional(),
     }),
+    source: z.enum(["human", "parent", "child"]).optional(),
+    sourceSessionID: z.string().optional(),
+    sourceName: z.string().optional(),
     error: z
       .discriminatedUnion("name", [
         AuthError.Schema,

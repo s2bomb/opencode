@@ -176,7 +176,7 @@ describe("source attribution population", () => {
         const tool = await SendMessageTool.init()
         await tool.execute({ session_id: parent.id, message: "done" }, { ...mockCtx, sessionID: child.id })
         const before = await Session.messages({ sessionID: parent.id })
-        const msg1 = before.find((m) => m.info.source === "child")
+        const msg1 = before.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(msg1!.info.sourceName).toBe("planner")
 
         Database.use((db) =>
@@ -184,7 +184,7 @@ describe("source attribution population", () => {
         )
 
         const after = await Session.messages({ sessionID: parent.id })
-        const msg2 = after.find((m) => m.info.source === "child")
+        const msg2 = after.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(msg2!.info.sourceName).toBe("planner")
       },
     })
@@ -221,7 +221,7 @@ describe("source attribution wrapping tags", () => {
         })
 
         const messages = await Session.messages({ sessionID: parent.id })
-        const stored = messages.find((m) => m.info.source === "child")
+        const stored = messages.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(stored).toBeDefined()
         expect(stored!.info.sourceName).toBe("researcher")
         expect(stored!.info.sourceSessionID).toBe(child.id)
@@ -257,7 +257,7 @@ describe("source attribution wrapping tags", () => {
         })
 
         const messages = await Session.messages({ sessionID: parent.id })
-        const stored = messages.find((m) => m.info.source === "child")
+        const stored = messages.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(stored!.info.sourceName).toBeUndefined()
         const fallback = stored!.info.sourceName ?? "unknown"
         expect(fallback).toBe("unknown")
@@ -295,7 +295,7 @@ describe("source attribution wrapping tags", () => {
         })
 
         const messages = await Session.messages({ sessionID: child.id })
-        const stored = messages.find((m) => m.info.source === "parent")
+        const stored = messages.find((m) => m.info.role === "user" && m.info.source === "parent")
         expect(stored!.info.sourceName).toBe("architect")
       },
     })
@@ -329,7 +329,7 @@ describe("source attribution wrapping tags", () => {
         })
 
         const messages = await Session.messages({ sessionID: child.id })
-        const stored = messages.find((m) => m.info.source === "parent")
+        const stored = messages.find((m) => m.info.role === "user" && m.info.source === "parent")
         expect(stored!.info.sourceName).toBeUndefined()
         const fallback = stored!.info.sourceName ?? "unknown"
         expect(fallback).toBe("unknown")
@@ -413,12 +413,12 @@ describe("source attribution silent failure guards", () => {
         await tool.execute({ session_id: parent.id, message: "bob to alice" }, { ...mockCtx, sessionID: child.id })
 
         const childMsgs = await Session.messages({ sessionID: child.id })
-        const parentMsg = childMsgs.find((m) => m.info.source === "parent")
+        const parentMsg = childMsgs.find((m) => m.info.role === "user" && m.info.source === "parent")
         expect(parentMsg!.info.sourceName).toBe("alice")
         expect(parentMsg!.info.sourceSessionID).toBe(parent.id)
 
         const parentMsgs = await Session.messages({ sessionID: parent.id })
-        const childMsg = parentMsgs.find((m) => m.info.source === "child")
+        const childMsg = parentMsgs.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(childMsg!.info.sourceName).toBe("bob")
         expect(childMsg!.info.sourceSessionID).toBe(child.id)
       },
@@ -444,13 +444,13 @@ describe("source attribution silent failure guards", () => {
 
         // Read path 1: Session.messages
         const via1 = await Session.messages({ sessionID: parent.id })
-        const msg1 = via1.find((m) => m.info.source === "child")
+        const msg1 = via1.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(msg1!.info.sourceName).toBe("databot")
 
         // Read path 2: MessageV2.stream
         const via2 = [] as MessageV2.WithParts[]
         for await (const m of MessageV2.stream(parent.id)) via2.push(m)
-        const msg2 = via2.find((m) => m.info.source === "child")
+        const msg2 = via2.find((m) => m.info.role === "user" && m.info.source === "child")
         expect(msg2!.info.sourceName).toBe("databot")
       },
     })
