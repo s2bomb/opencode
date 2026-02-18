@@ -1,0 +1,8 @@
+Enter standby mode — pause your work and wait for further instructions from your parent. Your session stays alive but your loop stops running. You will resume when the parent sends you a message via send_message.
+
+Use this when:
+- You have completed a phase of work and are waiting for the next task
+- You need input from the parent before continuing
+- You want to remain available without consuming resources
+
+After calling this tool, finish your response without making additional tool calls. Do NOT call any other tools after standby.
