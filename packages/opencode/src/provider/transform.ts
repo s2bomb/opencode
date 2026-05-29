@@ -228,6 +228,14 @@ function normalizeMessages(
       if (msg.role !== "assistant" || !Array.isArray(msg.content)) return [msg]
 
       const parts = msg.content
+      // s2bomb/main local patch (mirrors upstream PR #23755):
+      // Skip the reorder when reasoning blocks are present. The reorder
+      // groups all non-tool-call parts (including reasoning) ahead of
+      // tool-calls, which breaks Anthropic's positional signature
+      // validation on thinking blocks → 400 "thinking or
+      // redacted_thinking blocks in the latest assistant message cannot
+      // be modified."
+      if (parts.some((part) => part.type === "reasoning")) return [msg]
       const first = parts.findIndex((part) => part.type === "tool-call")
       if (first === -1) return [msg]
       if (!parts.slice(first).some((part) => part.type !== "tool-call")) return [msg]
