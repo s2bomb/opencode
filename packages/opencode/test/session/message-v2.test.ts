@@ -493,6 +493,81 @@ describe("session.message-v2.toModelMessage", () => {
     })
   })
 
+  test("splits a multi-response assistant turn at reasoning-after-tool boundaries", async () => {
+    // A stored multi-step turn collapses into one assistant message with batched
+    // tool-results. Without splitting, the second reasoning block sits after a
+    // tool-call but before its tool-result, which Anthropic rejects with
+    // "thinking blocks ... cannot be modified". The split must restore per-
+    // response assistant+tool pairs while keeping every reasoning block.
+    const apiID = "claude-opus-4-7-20250805"
+    const anthropicModel: Provider.Model = {
+      ...model,
+      id: ProviderV2.ModelID.make(apiID),
+      providerID: ProviderV2.ID.make("anthropic"),
+      api: { id: apiID, url: "https://api.anthropic.com", npm: "@ai-sdk/anthropic" },
+    }
+    const userID = "m-user-split"
+    const assistantID = "m-assistant-split"
+    const toolPart = (id: string, callID: string, output: string) => ({
+      ...basePart(assistantID, id),
+      type: "tool" as const,
+      callID,
+      tool: "read",
+      state: {
+        status: "completed" as const,
+        input: { filePath: "/x" },
+        output,
+        title: "Read",
+        metadata: {},
+        time: { start: 0, end: 1 },
+        attachments: [],
+      },
+    })
+    const input: SessionLegacy.WithParts[] = [
+      {
+        info: assistantInfo(assistantID, userID, undefined, { providerID: "anthropic", modelID: apiID }),
+        parts: [
+          {
+            ...basePart(assistantID, "r1"),
+            type: "reasoning",
+            text: "think1",
+            metadata: { anthropic: { signature: "sig1" } },
+          },
+          { ...basePart(assistantID, "x1"), type: "text", text: "answer1" },
+          toolPart("tool1", "call-1", "out1"),
+          {
+            ...basePart(assistantID, "r2"),
+            type: "reasoning",
+            text: "think2",
+            metadata: { anthropic: { signature: "sig2" } },
+          },
+          toolPart("tool2", "call-2", "out2"),
+        ] as SessionLegacy.Part[],
+      },
+    ]
+
+    const result = await MessageV2.toModelMessages(input, anthropicModel)
+    // Split into per-response pairs: assistant, tool, assistant, tool
+    expect(result.map((m) => m.role)).toEqual(["assistant", "tool", "assistant", "tool"])
+    // Both reasoning blocks preserved, one per response, in order
+    const reasoningOf = (i: number) =>
+      (result[i].content as any[]).filter((p) => p.type === "reasoning").map((p) => p.text)
+    expect(reasoningOf(0)).toEqual(["think1"])
+    expect(reasoningOf(2)).toEqual(["think2"])
+    // Tool-results routed to the correct response
+    expect((result[1].content as any[]).map((p) => p.toolCallId)).toEqual(["call-1"])
+    expect((result[3].content as any[]).map((p) => p.toolCallId)).toEqual(["call-2"])
+    // No assistant message has a reasoning block positioned after a tool-call
+    for (const m of result) {
+      if (m.role !== "assistant" || !Array.isArray(m.content)) continue
+      let seenTool = false
+      for (const part of m.content as any[]) {
+        if (part.type === "tool-call") seenTool = true
+        if (part.type === "reasoning") expect(seenTool).toBe(false)
+      }
+    }
+  })
+
   test("moves bedrock pdf tool-result media into a separate user message", async () => {
     const bedrockModel: Provider.Model = {
       ...model,

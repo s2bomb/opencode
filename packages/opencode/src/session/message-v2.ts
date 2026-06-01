@@ -414,7 +414,7 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
 
   const tools = Object.fromEntries(Array.from(toolNames).map((toolName) => [toolName, { toModelOutput }]))
 
-  return yield* Effect.promise(() =>
+  const converted = yield* Effect.promise(() =>
     convertToModelMessages(
       result.filter((msg) => msg.parts.some((part) => part.type !== "step-start")),
       {
@@ -423,7 +423,79 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
       },
     ),
   )
+  return splitAssistantResponses(converted)
 })
+
+// Restore the original Anthropic response boundaries. A real model response ends
+// at its tool_use(s), so any reasoning/text that follows a tool-call inside a
+// single reconstructed assistant message actually belongs to a later response.
+// opencode stores a multi-step turn as one message; convertToModelMessages then
+// collapses every step's tool-calls into one assistant message with all
+// tool-results batched into the following tool message. That leaves signed
+// thinking blocks sitting after a tool-call but before its tool-result, which
+// Anthropic rejects with 400 "thinking/redacted_thinking blocks in the latest
+// assistant message cannot be modified". Splitting the message back into
+// per-response assistant+tool pairs (redistributing tool-results by id) keeps
+// every thinking block byte-identical and in its original valid position.
+//
+// Reasoning-only fragments (a trailing thinking block with no text or tool-call)
+// are dropped: they are debris from a step that was interrupted before it
+// produced a response, never a completed turn. The split is a no-op for the
+// common case (no reasoning/text after a tool-call), leaving those messages and
+// their tool messages untouched.
+function splitAssistantResponses(messages: ModelMessage[]): ModelMessage[] {
+  const out: ModelMessage[] = []
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]
+    if (message.role !== "assistant" || !Array.isArray(message.content)) {
+      out.push(message)
+      continue
+    }
+    const next = messages[i + 1]
+    const toolMessage = next?.role === "tool" && Array.isArray(next.content) ? next : undefined
+
+    const segments: (typeof message.content)[] = []
+    let current: typeof message.content = []
+    let currentHasToolCall = false
+    for (const part of message.content) {
+      if ((part.type === "reasoning" || part.type === "text") && currentHasToolCall) {
+        segments.push(current)
+        current = [part]
+        currentHasToolCall = false
+        continue
+      }
+      current.push(part)
+      if (part.type === "tool-call") currentHasToolCall = true
+    }
+    if (current.length > 0) segments.push(current)
+
+    if (segments.length <= 1) {
+      out.push(message)
+      if (toolMessage) {
+        out.push(toolMessage)
+        i++
+      }
+      continue
+    }
+
+    const resultByCallId = new Map(
+      (toolMessage?.content ?? [])
+        .filter((part) => part.type === "tool-result")
+        .map((part) => [part.toolCallId, part] as const),
+    )
+    for (const segment of segments) {
+      if (!segment.some((part) => part.type === "text" || part.type === "tool-call")) continue
+      out.push({ ...message, content: segment })
+      const results = segment
+        .filter((part) => part.type === "tool-call")
+        .map((part) => resultByCallId.get(part.toolCallId))
+        .filter((part) => part !== undefined)
+      if (results.length > 0) out.push({ ...toolMessage!, content: results })
+    }
+    if (toolMessage) i++
+  }
+  return out
+}
 
 export function toModelMessages(
   input: WithParts[],
