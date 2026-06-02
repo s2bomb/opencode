@@ -160,8 +160,13 @@ export const {
     }
 
     function listSessions() {
+      // roots: true filters to top-level sessions before the server's default
+      // limit (100) is applied. Without it, heavy subagent/child-session volume
+      // saturates the most-recent window and crowds real sessions out of the
+      // picker. The picker only ever shows roots (children are filtered client
+      // side), and child sessions are still fetched on demand via sync()/events.
       return sdk.client.session
-        .list({ start: Date.now() - 30 * 24 * 60 * 60 * 1000, ...sessionListQuery() })
+        .list({ start: Date.now() - 30 * 24 * 60 * 60 * 1000, roots: true, ...sessionListQuery() })
         .then((x) => (x.data ?? []).toSorted((a, b) => a.id.localeCompare(b.id)))
     }
 
