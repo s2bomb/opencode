@@ -614,8 +614,18 @@ function anthropicOpus47OrLater(apiId: string) {
   return major > 4 || (major === 4 && minor >= 7)
 }
 
+// Mythos-class models (Claude Fable 5 / Mythos 5, released 2026-06) are
+// adaptive-reasoning models like Opus 4.7+: effort is controlled via
+// output_config.effort and the adaptive `display` defaults to "omitted" (empty
+// thinking), so they need display:"summarized". The opus regex above does not
+// match their ids. Local s2bomb addition until upstream/models.dev ships native
+// Fable/Mythos handling — remove this helper and its two call sites then.
+function anthropicFableOrMythos(apiId: string) {
+  return /fable|mythos/i.test(apiId)
+}
+
 function anthropicAdaptiveEfforts(apiId: string): string[] | null {
-  if (anthropicOpus47OrLater(apiId)) {
+  if (anthropicOpus47OrLater(apiId) || anthropicFableOrMythos(apiId)) {
     return ["low", "medium", "high", "xhigh", "max"]
   }
   if (
@@ -647,7 +657,7 @@ export function variants(model: Provider.Model): Record<string, Record<string, a
   if (!model.capabilities.reasoning) return {}
 
   const id = model.id.toLowerCase()
-  const adaptiveOpus = anthropicOpus47OrLater(model.api.id)
+  const adaptiveOpus = anthropicOpus47OrLater(model.api.id) || anthropicFableOrMythos(model.api.id)
   const adaptiveEfforts = anthropicAdaptiveEfforts(model.api.id)
   if (
     id.includes("deepseek-chat") ||
